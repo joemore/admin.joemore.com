@@ -13,6 +13,12 @@ export type AdminMembership = {
   created_by: string | null;
 };
 
+export type AdminActor = { p_user_id: string; p_session_id: string; p_access_subject: string };
+export type AdminSessionContext = AdminMembership & {
+  pinned_factor_id: string | null;
+  verified_session_factor: boolean;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -46,16 +52,17 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
-      s2v__admin_creations: {
-        Args: { p_before_time?: string; p_before_id?: string };
+      admin_session_context: { Args: AdminActor; Returns: AdminSessionContext | null };
+      admin_creation_list: {
+        Args: AdminActor & { p_before_time?: string; p_before_id?: string };
         Returns: CreationListResult;
       };
-      s2v__admin_edit_expiry: {
-        Args: { p_creation_id: string; p_expected_expires_at: string; p_expires_at: string };
+      admin_creation_edit_expiry: {
+        Args: AdminActor & { p_creation_id: string; p_expected_expires_at: string; p_expires_at: string };
         Returns: CreationRecord & { server_now: string };
       };
-      s2v__admin_open_preview: {
-        Args: { p_creation_id: string };
+      admin_creation_preview: {
+        Args: AdminActor & { p_creation_id: string };
         Returns: PreviewGrant;
       };
       photography_edit_items: { Args: { p_ids: string[]; p_metadata?: Record<string, unknown>; p_tag_ids?: string[] | null; p_album_ids?: string[] | null; p_expected_updated_at?: string | null; p_gps_reviewed?: boolean; p_assignment_mode?: string }; Returns: PhotographyItem[] };

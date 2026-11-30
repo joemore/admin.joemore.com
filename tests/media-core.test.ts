@@ -4,7 +4,7 @@ import { getMediaConfig } from "../src/lib/media/config";
 import { createStorageKey, createThumbnailKey, isManagedKey, randomPublicId, sanitizeSlug } from "../src/lib/media/keys";
 import { contentDisposition, matchesFileSignature, validateMetadata, validateUpload } from "../src/lib/media/validation";
 
-const env = { R2_ACCOUNT_ID: "a".repeat(32), R2_ACCESS_KEY_ID: "key", R2_SECRET_ACCESS_KEY: "secret", SUPABASE_SECRET_KEY: "database-secret" };
+const env = { R2_ACCOUNT_ID: "a".repeat(32), R2_ACCESS_KEY_ID: "key", R2_SECRET_ACCESS_KEY: "secret", ADMIN_DATABASE_JWT: "database-secret" };
 test("configuration is safe to inspect with absent secrets and validates namespace", () => {
   const missing = getMediaConfig({});
   assert.equal(missing.configured, false);

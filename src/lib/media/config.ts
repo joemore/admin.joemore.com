@@ -15,7 +15,7 @@ export type MediaConfiguration = { configured: true; config: MediaConfig; missin
 
 /** Called only in server entry points; safe to inspect without credentials at build time. */
 export function getMediaConfig(env: Record<string, string | undefined> = process.env): MediaConfiguration {
-  const missing = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "SUPABASE_SECRET_KEY"].filter((key) => !env[key]?.trim());
+  const missing = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "ADMIN_DATABASE_JWT"].filter((key) => !env[key]?.trim());
   const prefix = env.R2_UPLOAD_PREFIX?.trim() || "u/";
   // The schema and cleanup safeguards deliberately reserve this namespace only.
   if (prefix !== "u/") missing.push("R2_UPLOAD_PREFIX (must be u/)");

@@ -12,7 +12,7 @@ test("only verified active members can read or preview, and only administrators 
     for (const edit of [true, false]) assert.throws(() => authorizeCreation({ status }, edit));
   }
   for (const role of ["super_admin", "admin", "editor"] as const) {
-    const state: AccessState = { status: "admin", admin: { userId: id, email: "test@example.invalid", role, createdAt: stagedAt } };
+    const state: AccessState = { status: "admin", actor: { p_user_id: "fixture", p_session_id: "fixture-session", p_access_subject: "fixture-subject" }, admin: { userId: id, email: "test@example.invalid", role, createdAt: stagedAt } };
     authorizeCreation(state, false);
     if (role === "editor") assert.throws(() => authorizeCreation(state, true));
     else authorizeCreation(state, true);
@@ -52,7 +52,14 @@ test("preview URL uses the shared short entry point on the configured Viewer ori
   for (const origin of ["http://viewer.example", "https://user@viewer.example", "/local", "https://viewer.example/path"]) {
     assert.throws(() => viewerOrigin(origin));
   }
-  for (const token of ["ab".repeat(32), "a".repeat(15), "a".repeat(17), grant.token.toUpperCase(), "?", ""]) {
+  const historical = { ...grant, token: "ab".repeat(32) };
+  const historicalUrl = new URL(previewUrl(url.origin, historical));
+  assert.equal(historicalUrl.pathname, "/gallery-of-you/");
+  assert.equal(historicalUrl.searchParams.get("preview"), historical.token);
+  assert.equal(historicalUrl.searchParams.get("scene-release"), historical.template_revision);
+  assert.throws(() => previewUrl(url.origin, { ...historical, scene_id: "//elsewhere" }));
+  assert.throws(() => previewUrl(url.origin, { ...historical, template_revision: "../bad" }));
+  for (const token of ["zz".repeat(32), "a".repeat(15), "a".repeat(17), grant.token.toUpperCase(), "?", ""]) {
     assert.throws(() => previewUrl(url.origin, { ...grant, token }));
   }
 });

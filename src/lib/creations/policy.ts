@@ -4,11 +4,13 @@ import type { CreationListResult, CreationPage, CreationRecord, CreationRow, Pre
 
 export function authorizeCreation(state: AccessState, editing: boolean) {
   if (state.status === "signed-out") throw new MediaError("Sign in to view creations.", 401);
+  if (state.status === "mfa") throw new MediaError("Verify your authenticator to continue.", 403);
   if (state.status === "denied") throw new MediaError("An active workspace membership is required.", 403);
   if (state.status !== "admin") throw new MediaError("Admin authentication is unavailable. Please retry.", 503);
   if (editing && state.admin.role !== "admin" && state.admin.role !== "super_admin") {
     throw new MediaError("An administrator must change the expiry.", 403);
   }
+  return state;
 }
 
 export function creationId(value: string) {
@@ -74,11 +76,19 @@ export function viewerOrigin(configured = process.env.PREVIEW_PUBLIC_BASE_URL) {
 }
 
 export function previewUrl(origin: string, grant: PreviewGrant) {
-  if (typeof grant.token !== "string" || !/^[a-z0-9]{16}$/.test(grant.token)) {
+  const url = new URL("/", origin);
+  if (typeof grant.token === "string" && /^[a-z0-9]{16}$/.test(grant.token)) {
+    url.searchParams.set("c", grant.token);
+  } else if (typeof grant.token === "string" && /^[a-f0-9]{64}$/.test(grant.token) &&
+      typeof grant.scene_id === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(grant.scene_id) &&
+      typeof grant.template_revision === "string" && /^v[0-9]+\.[0-9]+\.[0-9]+-[a-f0-9]{12}$/.test(grant.template_revision)) {
+    // Schema 06 issues a long token for the revision-pinned scene entry point.
+    url.pathname = "/" + grant.scene_id + "/";
+    url.searchParams.set("preview", grant.token);
+    url.searchParams.set("scene-release", grant.template_revision);
+  } else {
     throw new MediaError("Viewer could not open this creation.", 503);
   }
-  const url = new URL("/", origin);
-  url.searchParams.set("c", grant.token);
   return url.href;
 }
 

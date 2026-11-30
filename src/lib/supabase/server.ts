@@ -15,6 +15,8 @@ export async function createServerSupabaseClient(options?: {
   const cookieStore = await cookies();
   return createServerClient<Database>(config.url, config.publishableKey, {
     cookieOptions: {
+      name: "joemore-admin-session",
+      httpOnly: true,
       path: "/",
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",

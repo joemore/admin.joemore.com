@@ -1,4 +1,4 @@
-import type { AdminMembership, AdminRole } from "../supabase/database.types";
+import type { AdminActor, AdminSessionContext, AdminRole } from "../supabase/database.types";
 
 export type AdminIdentity = {
   userId: string;
@@ -7,17 +7,26 @@ export type AdminIdentity = {
   createdAt: string;
 };
 export type AccessState =
-  | { status: "admin"; admin: AdminIdentity }
+  | { status: "admin"; admin: AdminIdentity; actor: AdminActor }
+  | { status: "mfa"; pinnedFactorId: string | null; verifiedTotp: { id: string; label: string }[] }
   | { status: "signed-out" }
   | { status: "configuration" }
   | { status: "denied" }
   | { status: "unavailable" };
 
-type VerifiedUser = { id: string; email?: string; is_anonymous?: boolean };
+export type VerifiedUser = {
+  id: string;
+  email?: string;
+  is_anonymous?: boolean;
+  sessionId: string;
+  aal: string;
+  verifiedTotp: { id: string; label: string }[];
+};
 type Result<T> = { data: T; error: unknown };
 export type AccessDependencies = {
   getVerifiedUser: () => Promise<Result<VerifiedUser | null>>;
-  getMembership: (userId: string) => Promise<Result<AdminMembership | null>>;
+  getAccessSubject: () => Promise<string | null>;
+  getContext: (actor: AdminActor) => Promise<Result<AdminSessionContext | null>>;
 };
 
 /** Distinguish an absent/expired session from an upstream outage. */
@@ -54,9 +63,13 @@ export async function resolveAccess(
     }
     const user = userResult.data;
     if (!user) return { status: "signed-out" };
-    if (user.is_anonymous) return { status: "denied" };
+    if (user.is_anonymous || !user.sessionId || !["aal1", "aal2"].includes(user.aal)) return { status: "denied" };
 
-    const membership = await dependencies.getMembership(user.id);
+    const subject = await dependencies.getAccessSubject();
+    if (!subject) return { status: "denied" };
+    const actor = { p_user_id: user.id, p_session_id: user.sessionId, p_access_subject: subject };
+
+    const membership = await dependencies.getContext(actor);
     if (membership.error) return { status: "unavailable" };
     const row = membership.data;
     if (
@@ -67,8 +80,12 @@ export async function resolveAccess(
     ) {
       return { status: "denied" };
     }
+    if (user.aal !== "aal2" || !row.pinned_factor_id || row.verified_session_factor !== true) {
+      return { status: "mfa", pinnedFactorId: row.pinned_factor_id, verifiedTotp: user.verifiedTotp };
+    }
     return {
       status: "admin",
+      actor,
       admin: {
         userId: user.id,
         email: user.email ?? "Administrator",
@@ -85,6 +102,8 @@ export function accessRedirect(state: AccessState): string | null {
   switch (state.status) {
     case "admin":
       return null;
+    case "mfa":
+      return "/mfa";
     case "denied":
       return "/access-denied";
     case "unavailable":

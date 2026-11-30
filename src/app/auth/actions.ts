@@ -1,5 +1,7 @@
 "use server";
 
+import { headers } from "next/headers";
+import { accessSubject } from "@/lib/auth/cloudflare";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -30,6 +32,9 @@ export async function signInAction(
 
   let destination: string;
   try {
+    if (!await accessSubject((await headers()).get("cf-access-jwt-assertion"))) {
+      return { error: "Open the Admin site through Cloudflare Access to sign in." };
+    }
     const { error } = await client.auth.signInWithPassword({
       email: validation.email,
       password: validation.password,

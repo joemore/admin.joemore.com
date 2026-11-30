@@ -6,9 +6,9 @@ Open **Creations** in the Admin sidebar or go to `/dashboard/creations`. The fir
 
 ## Apply after review
 
-The current Admin release opens a preview at the Viewer root using `/?c=<code>`. Follow the [short-link production runbook](creations-cutover.md) to apply migration 07 and deploy Viewer, Admin, and Studio together. For a new stack, follow the [fresh-install order](../supabase/schemas/studio-to-viewer-3d-scenes/SETUP.md) through the final verifier.
+The Admin release opens a schema 06 preview at its revision-pinned scene path and a schema 07 preview at `/?c=<code>`. Match the installed Viewer to its existing schema. The [short-link cutover](creations-cutover.md) is a separate release. For a new stack, follow the [fresh-install order](../supabase/schemas/studio-to-viewer-3d-scenes/SETUP.md) through the final verifier.
 
-Admin uses the existing public Supabase URL, publishable key, and signed-in operator session for all three RPCs. **No new secret is required.** The optional server environment variable `PREVIEW_PUBLIC_BASE_URL` sets the Viewer origin and defaults to `https://3d-scenes.joemore.com`. For isolated testing, point it at the loopback Viewer that uses the same disposable Supabase project as Admin.
+Admin calls the three protected RPCs with its scoped `ADMIN_DATABASE_JWT` and the user UUID, session ID and Access subject derived by the server. For existing databases follow the [Task 02 migration order](../__security_audit/task-02-remediation/03-DATABASE-MIGRATIONS.md) and verify the installed creation contract before deploying. The optional server environment variable `PREVIEW_PUBLIC_BASE_URL` sets the Viewer origin and defaults to `https://3d-scenes.joemore.com`. For isolated testing, point it at the loopback Viewer that uses the same disposable Supabase project as Admin.
 
 ## Access and expiry
 

@@ -9,11 +9,11 @@ function serverScript(script: string) {
 
 const fixtureConfiguration = `
   for (const name of Object.keys(process.env)) {
-    if (name.startsWith("R2_") || name === "SUPABASE_SECRET_KEY") delete process.env[name];
+    if (name.startsWith("R2_") || name === "ADMIN_DATABASE_JWT") delete process.env[name];
   }
   Object.assign(process.env, {
     R2_ACCOUNT_ID:"a".repeat(32), R2_ACCESS_KEY_ID:"FORMAT_TEST_ONLY", R2_SECRET_ACCESS_KEY:"FORMAT_TEST_ONLY_SECRET",
-    SUPABASE_SECRET_KEY:"FORMAT_TEST_ONLY_SUPABASE_SECRET", R2_BUCKET_NAME:"joemore-com-cdn",
+    ADMIN_DATABASE_JWT:"FORMAT_TEST_ONLY_SUPABASE_SECRET", R2_BUCKET_NAME:"joemore-com-cdn",
     R2_PUBLIC_BASE_URL:"https://cdn.example.invalid", R2_PHOTOGRAPHY_ORIGINALS_BUCKET:"joemore-com-photography-originals"
   });
 `;

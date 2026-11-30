@@ -1,11 +1,8 @@
 import "server-only";
 
-import { createClient } from "@supabase/supabase-js";
+import { createAdminDatabaseClient } from "../supabase/admin-backend";
 import { createServerSupabaseClient } from "../supabase/server";
 import { getClientAccessState } from "../auth/access";
-import { getSupabaseConfig } from "../supabase/config";
-import { supabaseFetch } from "../supabase/fetch";
-import type { Database } from "../supabase/database.types";
 import { getMediaConfig } from "./config";
 import { assertMediaAccess, assertMediaOrigin } from "./http-policy";
 import { MediaError, type MediaAsset } from "./types";
@@ -19,22 +16,14 @@ export const mediaJson = (value: unknown, status = 200) => Response.json(value, 
 
 export async function mediaContext(request: Request) {
   const client = await createServerSupabaseClient({ writableCookies: true });
-  const admin = assertMediaAccess(client ? await getClientAccessState(client) : { status: "configuration" });
+  const { admin, actor } = assertMediaAccess(client ? await getClientAccessState(client) : { status: "configuration" });
   if (!["GET", "HEAD"].includes(request.method)) assertMediaOrigin(request);
-  if (!client) throw new MediaError("Supabase configuration required.", 503);
+  const internal = createAdminDatabaseClient(actor);
   const configuration = getMediaConfig();
   return {
-    client, admin, configuration,
+    internal, admin, configuration,
     services() {
       if (!configuration.configured) throw new MediaError(`Media configuration required: ${configuration.missing.join(", ")}. See docs/media-library-setup.md.`, 503);
-      const supabase = getSupabaseConfig();
-      if (!supabase.configured) throw new MediaError("Supabase configuration required.", 503);
-      // This client has no browser session or cookie adapter. The secret is needed
-      // only for internal fields, which authenticated clients cannot write.
-      const internal = createClient<Database>(supabase.url, process.env.SUPABASE_SECRET_KEY!.trim(), {
-        auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
-        global: { fetch: supabaseFetch },
-      });
       const store = createMediaStore(internal);
       const r2 = createR2Operations(configuration.config);
       return { store, r2, config: configuration.config, service: createMediaService({ store, r2, config: configuration.config, userId: admin.userId }) };

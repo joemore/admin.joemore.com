@@ -39,3 +39,15 @@ Production reported GoTrue 2.197.0, PostgREST 14.18, Storage 1.81.0 and an older
 | November 30, 2026 | Risk decisions | No owner acceptance or formal deferral was supplied. The remediation plan identifies work that could be scheduled separately. All findings remain open. |
 
 For each subsequent change, append its date, permanent ID, owner, scope, commit or image digest, configuration/migration reference, test IDs and observed outcome. Record residual risk, approving owner and revisit date for a deferral. Preserve the discovery record and close a finding only after verifying the fix at the applicable boundary. [Audit findings](01-SECURITY-AUDIT.md) · [Remediation plan](02-REMEDIATION-PLAN.md)
+
+## November 30, 2026 · Task 02 remediation prepared and rehearsed
+
+**NO-GO for Task 03 on shared production and for opening registration.** The application and infrastructure candidates implement containment, a Cloudflare-bound server-side Admin role, and independently pinned TOTP. Local database, Auth, Viewer, Storage upgrade/restore, browser and container regressions are recorded separately from production observations. The production settings still advertised open signup and Storage 1.81.0. No production permission change, MFA enforcement, deployment or credential rotation took place during this task.
+
+| Findings | Release evidence and disposition |
+| --- | --- |
+| SEC-001–003 | Closed-signup fixture, scoped database boundary and pinned TOTP verified locally. Operator containment, deployment and live verification remain outstanding. |
+| SEC-004–006 | Staged Storage 1.98.7 with matched recovery; remediated logging paths and public analytics; Admin Next.js 16.4.6 tested with the standalone image. Live versions and downstream privacy checks remain open. |
+| SEC-007–011 | Authenticated POST sender migration, legacy demo controls, inventory removal, hiring log minimization and host-only HSTS prepared. Rotation, cache invalidation and deployment remain operator work. |
+
+Release owner: Joe. No production release digest or risk acceptance is recorded. The original finding register above describes discovery. [Task 02 register](task-02-remediation/01-REMEDIATION-REPORT.md) · [Regression evidence](task-02-remediation/04-REGRESSION-TEST-RESULTS.md) · [Operator checklist](task-02-remediation/02-MANUAL-OPERATOR-CHECKLIST.md) · [Readiness](task-02-remediation/06-PUBLIC-AUTH-READINESS.md)

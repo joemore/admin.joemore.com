@@ -12,6 +12,7 @@ export const dynamic = "force-dynamic";
 
 export default async function AccessDeniedPage() {
   const access = await getAccessState();
+  if (access.status === "mfa") redirect("/mfa");
   if (access.status === "admin") redirect("/dashboard");
   if (access.status === "signed-out" || access.status === "configuration")
     redirect("/login");

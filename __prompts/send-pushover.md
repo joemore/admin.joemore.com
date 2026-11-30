@@ -1,9 +1,15 @@
-# Development Instructions
+# Development instructions
 
-After you have finished any task that takes longer than 1 minute you should send a pushover, editing the title and message to reflect the task you have completed.
+Send one Pushover after finishing a task that takes longer than one minute. Supply a short, non-sensitive title and completion summary.
 
-For example:
-
-```bash
-curl -fsS "https://www.joemore.com/api/codex-message-joe-pushover?title=Joemore.com&message=Finished running prompt 3d-scenes-skill.md, took 55m 30s"
+```sh
+node "/Users/joegilmore/Develop/JoeMore/joemore.com/scripts/send-pushover.mjs" "Joemore.com" "Finished the requested task"
 ```
+
+After the relay cutover, supply `PUSHOVER_RELAY_TOKEN` through the sender's secret store. During the pre-deployment transition, an operator who already has the provider credentials can send directly using the following command. Load the existing server-only environment locally and keep its contents out of logs.
+
+```sh
+node --env-file="/Users/joegilmore/Develop/JoeMore/joemore.com/.env.local" "/Users/joegilmore/Develop/JoeMore/joemore.com/scripts/send-pushover.mjs" --provider "Joemore.com" "Finished the requested task"
+```
+
+The sender uses HTTPS POST. Check the acknowledgment before retrying.

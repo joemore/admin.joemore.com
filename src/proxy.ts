@@ -15,6 +15,8 @@ export async function proxy(request: NextRequest) {
       configuration.publishableKey,
       {
         cookieOptions: {
+          name: "joemore-admin-session",
+          httpOnly: true,
           path: "/",
           sameSite: "lax",
           secure: process.env.NODE_ENV === "production",

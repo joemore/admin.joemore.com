@@ -1,10 +1,7 @@
 import "server-only";
-import { createClient } from "@supabase/supabase-js";
+import { createAdminDatabaseClient } from "../supabase/admin-backend";
 import { createServerSupabaseClient } from "../supabase/server";
 import { getClientAccessState } from "../auth/access";
-import { getSupabaseConfig } from "../supabase/config";
-import { supabaseFetch } from "../supabase/fetch";
-import type { Database } from "../supabase/database.types";
 import { assertMediaAccess, assertMediaOrigin } from "../media/http-policy";
 import { mediaBody, mediaJson } from "../media/http";
 import { MediaError } from "../media/types";
@@ -17,14 +14,11 @@ export { mediaJson as photographyJson };
 export const photographyBody = (request: Request) => mediaBody(request, 128 * 1024);
 export async function photographyContext(request: Request) {
   const client = await createServerSupabaseClient({ writableCookies: true });
-  const admin = assertMediaAccess(client ? await getClientAccessState(client) : { status: "configuration" });
+  const { admin, actor } = assertMediaAccess(client ? await getClientAccessState(client) : { status: "configuration" });
   if (!["GET", "HEAD"].includes(request.method)) assertMediaOrigin(request);
-  if (!client) throw new MediaError("Configure Supabase before using Photography.", 503);
-  const supabase = getSupabaseConfig();
-  if (!supabase.configured || !process.env.SUPABASE_SECRET_KEY?.trim()) throw new MediaError("Configure Supabase and the server-only SUPABASE_SECRET_KEY before using Photography.", 503);
-  const internal = createClient<Database>(supabase.url, process.env.SUPABASE_SECRET_KEY.trim(), { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }, global: { fetch: supabaseFetch } });
+  const internal = createAdminDatabaseClient(actor);
   const store = createPhotographyStore(internal);
-  return { client, internal, admin, store, services: () => ({ store, ...photographyStorage() }) };
+  return { internal, admin, store, services: () => ({ store, ...photographyStorage() }) };
 }
 export type PhotographyContext = Awaited<ReturnType<typeof photographyContext>>;
 export async function photographyRoute(request: Request, work: (context: PhotographyContext) => Promise<Response>) {

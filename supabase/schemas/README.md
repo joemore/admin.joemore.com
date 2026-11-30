@@ -2,6 +2,14 @@
 
 Nothing here runs automatically. Application startup and `npm test` never apply SQL, create users, or contact a database. These files have not been executed against your Supabase instance.
 
+## Admin boundary rollout (SEC-002 and SEC-003)
+
+Existing installations follow the [Task 02 operator checklist](../../__security_audit/task-02-remediation/02-MANUAL-OPERATOR-CHECKLIST.md). First capture the catalog, rehearse on a matching restore and apply 005. Before applying 006, use the Access-protected canary to enrol, independently confirm the exact TOTP factor, pin it and exercise the guarded app. The [migration report](../../__security_audit/task-02-remediation/03-DATABASE-MIGRATIONS.md) lists the exact preparation, verification and recovery files.
+
+After 006, the Admin app uses its dedicated server-only role for content access. Each guarded request binds the verified Access subject to the live Supabase session, role and pinned factor. The separately provisioned membership remains readable by its owner. Auth account deletion requires prior operator removal of membership. New privileged content must follow this boundary. Reapplying an old scene dashboard installation or rollback can restore historical grants. Rehearse the change in isolation and apply 006 and its verification before exposing the Data API again.
+
+The sections below explain the original 001–004 installation and its historical test contracts. The Task 02 rollout supersedes their direct end-user grants and service-key application instructions.
+
 ## Source of truth and installation
 
 `supabase/schemas/` is the only schema definition source. Run the numbered files **once, in order**, through Supabase Studio → SQL Editor using the trusted `postgres` database role:

@@ -6,13 +6,15 @@ import {
   type AccessDependencies,
 } from "../src/lib/auth/policy";
 import type {
-  AdminMembership,
+  AdminSessionContext,
   AdminRole,
 } from "../src/lib/supabase/database.types";
 
-const user = { id: "fixture-user", email: "fixture@example.invalid" };
-const membership: AdminMembership = {
+const user = { sessionId: "fixture-session", aal: "aal2", verifiedTotp: [], id: "fixture-user", email: "fixture@example.invalid" };
+const membership: AdminSessionContext = {
   user_id: user.id,
+  pinned_factor_id: "fixture-factor",
+  verified_session_factor: true,
   role: "super_admin",
   is_active: true,
   created_at: "2026-01-01T00:00:00Z",
@@ -20,12 +22,15 @@ const membership: AdminMembership = {
 };
 
 function dependencies(
-  row: AdminMembership | null = membership,
+  row: AdminSessionContext | null = membership,
 ): AccessDependencies {
   return {
     getVerifiedUser: async () => ({ data: user, error: null }),
-    getMembership: async (id) => {
-      assert.equal(id, user.id, "membership must use the verified identity");
+    getAccessSubject: async () => "fixture-access-subject",
+    getContext: async (actor) => {
+      assert.deepEqual(actor, {
+        p_user_id: user.id, p_session_id: user.sessionId, p_access_subject: "fixture-access-subject",
+      }, "database context must bind both verified identities and the live session");
       return { data: row, error: null };
     },
   };
@@ -37,7 +42,8 @@ test("a signed-out request cannot query membership and redirects to login", asyn
       data: null,
       error: { name: "AuthSessionMissingError" },
     }),
-    getMembership: async () => {
+    getAccessSubject: async () => { throw new Error("no credentials"); },
+    getContext: async () => {
       throw new Error("membership must not be queried");
     },
   });
@@ -137,7 +143,7 @@ test("auth connection errors fail closed", async () => {
 
 test("a membership query error never masquerades as a successful check", async () => {
   const deps = dependencies();
-  deps.getMembership = async () => ({
+  deps.getContext = async () => ({
     data: membership,
     error: { code: "42501" },
   });
@@ -146,7 +152,7 @@ test("a membership query error never masquerades as a successful check", async (
 
 test("unexpected transport exceptions fail closed", async () => {
   const deps = dependencies();
-  deps.getMembership = async () => {
+  deps.getContext = async () => {
     throw new TypeError("Network error");
   };
   assert.deepEqual(await resolveAccess(deps), { status: "unavailable" });
@@ -154,4 +160,34 @@ test("unexpected transport exceptions fail closed", async () => {
 
 test("configuration state routes to setup/login", () => {
   assert.equal(accessRedirect({ status: "configuration" }), "/login");
+});
+
+test("a valid session without a verified Cloudflare identity is denied before accessing the backend", async () => {
+  const deps = dependencies();
+  deps.getAccessSubject = async () => null;
+  deps.getContext = async () => { throw new Error("must not reach database"); };
+  assert.deepEqual(await resolveAccess(deps), { status: "denied" });
+});
+
+test("a revoked session, mismatched Access subject or either ordinary user has no authorized context", async () => {
+  for (const id of ["revoked", "mismatched", "user-a", "user-b"]) {
+    const deps = dependencies();
+    deps.getVerifiedUser = async () => ({ data: { ...user, id }, error: null });
+    deps.getContext = async actor => ({ data: actor.p_user_id === user.id ? membership : null, error: null });
+    assert.deepEqual(await resolveAccess(deps), { status: "denied" });
+  }
+});
+
+test("all administrative roles require both a verified AAL2 token and the pinned factor on this live session", async () => {
+  for (const role of ["super_admin", "admin", "editor"] as const) {
+    for (const [aal, pinned, proven] of [
+      ["aal1", "factor", false], ["aal1", "factor", true], ["aal2", null, false], ["aal2", "factor", false],
+    ] as const) {
+      const deps = dependencies({ ...membership, role, pinned_factor_id: pinned, verified_session_factor: proven });
+      deps.getVerifiedUser = async () => ({ data: { ...user, aal }, error: null });
+      const state = await resolveAccess(deps);
+      assert.equal(state.status, "mfa");
+      assert.equal(accessRedirect(state), "/mfa");
+    }
+  }
 });

@@ -4,15 +4,9 @@ The implementation is local source code only. No SQL, Cloudflare settings, bucke
 
 ## 1. Install the reviewed SQL
 
-Back up your database configuration and review [003_media_assets.sql](../supabase/schemas/003_media_assets.sql). The existing [schema installation guide](../supabase/schemas/README.md) remains the source of truth. If `001_admin_users.sql` and `002_admin_access.sql` are already installed, run **only** `003_media_assets.sql` once in Supabase Studio → SQL Editor as `postgres`. Do not rerun earlier files. Each file intentionally fails on conflicting existing objects rather than replacing them.
+The Media Library foundation is `supabase/schemas/003_media_assets.sql`. On an existing stack, take the catalog snapshot and apply the coordinated migrations in the [Task 02 migration guide](../__security_audit/task-02-remediation/03-DATABASE-MIGRATIONS.md).
 
-The new table stores managed uploads and their upload-session state; it does not import or change legacy bucket files. RLS reuses `private.is_admin()`, including active `super_admin`, `admin`, and `editor` members. Anonymous and ordinary authenticated users cannot read media metadata. Active administrators can read records and update only display name, description, and alt text on ready assets. Browser database clients cannot insert rows, change ownership or keys, mark uploads ready, or delete records. A trigger also prevents changing original storage identity and attribution during privileged updates.
-
-The application therefore needs an **existing server-only Supabase secret key** for protected internal writes. This is necessary to keep upload verification and lifecycle transitions out of browser-accessible privileges. Every application operation still verifies the signed-in user and live active membership using the ordinary session before using this privileged client. The key bypasses RLS: store it only on the trusted Next.js server. No new privileged RPC or second authentication system is introduced. Your self-hosted stack may expose the compatible legacy `service_role` key rather than a newer `sb_secret_...` key; use the existing key supported by that stack, never a publishable/anon key. See [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys).
-
-Keep `private` outside the Data API's exposed schemas. `public` must remain exposed for session-authorized queries. The SQL grants only the privileges required on the new table and does not alter existing membership policies or global default privileges. Upload attribution uses an `auth.users` foreign key with `ON DELETE RESTRICT`: an Auth user with media records cannot be deleted without a separately reviewed data-retention change. Deactivating membership remains available and immediately removes application access.
-
-For database verification, manually run [media_security.sql](../supabase/tests/media_security.sql) on an **isolated test database** after installing all three schemas. Supply two existing Auth UUIDs as instructed; the script creates no accounts and rolls back its fixtures. If an assertion fails, immediately roll back the aborted transaction. This suite has not been run against your live database.
+The guarded server handles all media reads and writes using the `joemore_admin_backend` database role. Its request carries the verified Admin user UUID, Supabase session ID and Access subject. RLS checks the current membership, session and approved authenticator. A database trigger preserves immutable storage keys and uploader attribution.
 
 ## 2. Create a bucket-scoped R2 token
 
@@ -27,7 +21,7 @@ Bucket-scoped credentials still have object access throughout that bucket. The a
 Add these entries manually to the application's ignored `.env.local`, or to the equivalent trusted runtime environment. Leave the existing Supabase URL/publishable key configuration intact:
 
 ```dotenv
-SUPABASE_SECRET_KEY=<existing-server-only-secret-or-compatible-service-role-key>
+ADMIN_DATABASE_JWT=<operator-issued-joemore_admin_backend-jwt>
 R2_ACCOUNT_ID=<32-character-cloudflare-account-id>
 R2_ACCESS_KEY_ID=<bucket-scoped-r2-access-key-id>
 R2_SECRET_ACCESS_KEY=<bucket-scoped-r2-secret-access-key>

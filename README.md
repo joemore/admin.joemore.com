@@ -49,9 +49,9 @@ NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=<YOUR_EXISTING_PUBLISHABLE_KEY>
 
 Use the existing **publishable** API key from your self-hosted stack. It begins with `sb_publishable_` and is intended for public clients. The app checks its format to catch configuration mistakes; Supabase verifies that the key is valid. This format check never grants administrator access. Secret keys, legacy JWT keys, user-session JWTs and malformed values are rejected. Missing or invalid settings produce a configuration state instead of an initialization crash.
 
-The application reads only `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Restart development after changes; rebuild production when changing `NEXT_PUBLIC_*` values because Next.js embeds them in browser bundles. Never put a `service_role` or `sb_secret_*` key in a public environment variable.
+Rebuild after changing public Supabase settings. Next.js embeds the two `NEXT_PUBLIC_*` values at build time.
 
-The Media Library requires `SUPABASE_SECRET_KEY` and the server-only R2 variables listed in [`.env.example`](.env.example). The secret is used only for protected internal media writes after a fresh user/admin check; browser clients cannot assign storage keys, ownership, or upload states. Browsing and metadata editing use the signed-in session and RLS. Add these secrets only to the trusted runtime environment, never Docker build arguments or public variables. The existing workspace still builds and runs without media credentials and shows a configuration-required state. Never commit credentials or log passwords, signed URLs, or session tokens. `.env*` files are ignored except `.env.example`.
+At runtime set `CLOUDFLARE_ACCESS_ISSUER`, `CLOUDFLARE_ACCESS_AUD` and the scoped `ADMIN_DATABASE_JWT` on the Admin server. Media and Photography also require their bucket-scoped R2 credentials. The operator checklist covers database grants, credential issuance, factor approval and recovery. [Environment example](.env.example) · [Operator checklist](__security_audit/task-02-remediation/02-MANUAL-OPERATOR-CHECKLIST.md)
 
 ### Connect to the existing self-hosted stack
 
@@ -69,7 +69,7 @@ Expect Auth settings JSON and email authentication enabled. This checks the Auth
 
 ## Install the database foundation manually
 
-No SQL has been applied to your Supabase instance. Review these files first. Back up the database and preferably test on a disposable Supabase database before installing on your server.
+The historical foundation files below describe a fresh database. Use the coordinated migration order for an existing installation. [Remediation migration guide](__security_audit/task-02-remediation/03-DATABASE-MIGRATIONS.md)
 
 In your self-hosted **Supabase Studio → SQL Editor**, run each complete file separately as the trusted database administrator, in this order:
 
@@ -86,8 +86,8 @@ The scripts are transactional and intentionally fail if their application object
 1. In **Studio → Authentication → Users**, manually create your personal email/password user. Complete or confirm the email using Studio's trusted administrative controls as appropriate for your Auth setup. There is no registration screen in this app.
 2. Copy the user's exact **Auth UUID** from that user's record. An email address is not a membership identity.
 3. Open [`supabase/bootstrap.example.sql`](supabase/bootstrap.example.sql). Replace every `<YOUR_AUTH_USER_UUID>` placeholder with that UUID. Review the `INSERT` and verification `SELECT`, then execute them in Studio's SQL Editor as the trusted database administrator. Run the deactivation and reactivation examples separately when needed.
-4. Supply the existing publishable key in your local `.env.local`, restart the application, and visit `/login`.
-5. Sign in using the account you created. The dashboard should show your account and `super_admin` role.
+4. Map the verified Cloudflare subject to this UUID and prepare the protected pilot origin using the [operator checklist](__security_audit/task-02-remediation/02-MANUAL-OPERATOR-CHECKLIST.md).
+5. Sign in through Access, enroll the authenticator at `/mfa`, verify its six-digit code and have the operator confirm and pin the factor ID. The dashboard then shows the authorized account and role.
 6. Sign out. A fresh request to `/dashboard` must redirect to `/login`.
 7. Sign in again. In the trusted SQL Editor, run the example's `is_active = false` update for **only your UUID**. Refresh `/dashboard`; access must be denied on the next server request.
 8. Run the example's `is_active = true` update in the SQL Editor, verify the same membership row, and sign in or revisit `/dashboard`.
@@ -96,13 +96,13 @@ Membership must always be granted, revoked, or restored by trusted database admi
 
 ## Access and security model
 
-`public.admin_users` uses the Auth UUID as its primary key and foreign key. It constrains `role` to `super_admin`, `admin`, or `editor`; all three active roles may enter this initial dashboard. Future features must explicitly define any narrower role requirements. Deleting an Auth user cascades their membership; deleting the user who granted membership clears `created_by`.
+`public.admin_users` uses the Auth UUID as its primary key and foreign key. It constrains `role` to `super_admin`, `admin`, or `editor`; all three active roles may enter this initial dashboard. Future features must explicitly define any narrower role requirements. Migration 005 protects member UUIDs from account deletion, including inactive members. A trusted operator must explicitly remove membership before deleting an Auth identity.
 
 RLS is enabled and forced. Anonymous users receive no table privileges. Authenticated users receive `SELECT` only, and the policy exposes only the caller's membership row. Inactive users may still read their own row so that the application can deny access accurately. No browser role can insert, update, delete, or promote membership, including `super_admin`. Account metadata never determines authorization.
 
-`private.is_admin()` takes no UUID and checks `auth.uid()` against an active, permitted membership. It uses `SECURITY INVOKER`, a pinned empty search path, qualified references, and caller RLS. No elevated definer privileges are needed. Only `authenticated` receives schema usage and function execution. Missing identities and inactive or absent memberships return false when called with permitted privileges; anonymous direct execution is denied. The membership policy does not call the helper, preventing recursive RLS. Future table policies can invoke the helper without exposing `private` through the Data API.
+`private.is_admin()` takes no UUID and checks `auth.uid()` against an active, permitted membership. It uses `SECURITY INVOKER`, a pinned empty search path, qualified references, and caller RLS. No elevated definer privileges are needed. Only `authenticated` receives schema usage and function execution. Missing identities and inactive or absent memberships return false when called with permitted privileges; anonymous direct execution is denied. The membership policy does not call the helper, preventing recursive RLS. Restricted data uses the actor-bound policies in migration 005. Keep `private` outside the Data API’s exposed schemas.
 
-The server confirms identity with `supabase.auth.getUser()` and queries the current user's membership on each protected request. `src/proxy.ts` refreshes session cookies; it is not the authorization boundary. Dashboard pages check access themselves, and Server Actions validate their own inputs and access requirements. Future actions and Route Handlers must call the server access guard independently before accessing private data.
+The server validates the Access assertion and its audience, checks the Supabase token and user, and queries live membership, subject mapping, session and the approved TOTP factor. Every privileged page and handler requires AAL2. The proxy refreshes the separate host-only HttpOnly Admin cookie. Protected handlers use the scoped Admin database credential and supply the verified actor to RLS.
 
 Private pages and authentication responses must remain dynamic and uncached. The app uses no-store requests and private response headers; a future reverse proxy or CDN must preserve these headers and bypass caching for authenticated routes and responses containing `Set-Cookie`. Do not wrap membership checks in persistent caches. See the [Supabase SSR security guidance](https://supabase.com/docs/guides/auth/server-side/creating-a-client?framework=nextjs).
 
@@ -160,7 +160,7 @@ yarn build
 yarn start
 ```
 
-Use HTTPS, preserve cookie and no-store headers, and configure an appropriate process manager and reverse proxy separately. Review Auth rate limits, session lifetime, allowed origins, backups, monitoring, and security updates before production use. Cloudflare Access may later add an outer layer; the application's server authorization and RLS remain necessary.
+Require HTTPS and Cloudflare Access for all Admin paths. Restrict origin reachability, preserve cookies and private/no-store response headers, and validate the audience and subject mapping before routing traffic. [Deployment and rollback guide](__security_audit/task-02-remediation/05-DEPLOYMENT-AND-ROLLBACK.md)
 
 ### GitHub Actions, GHCR, and Watchtower
 

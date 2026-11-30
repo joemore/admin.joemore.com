@@ -4,7 +4,8 @@ import { getClientAccessState } from "../auth/access";
 import { mediaJson } from "../media/http";
 import { assertAdminOrigin } from "../media/http-policy";
 import { MediaError } from "../media/types";
-import type { Database } from "../supabase/database.types";
+import { createAdminDatabaseClient } from "../supabase/admin-backend";
+import type { AdminActor, Database } from "../supabase/database.types";
 import { createServerSupabaseClient } from "../supabase/server";
 import { authorizeCreation } from "./policy";
 
@@ -13,17 +14,17 @@ export { mediaJson as creationJson, mediaBody as creationBody } from "../media/h
 export async function creationRoute(
   request: Request,
   operation: "list" | "preview" | "edit",
-  work: (client: SupabaseClient<Database>) => Promise<Response>,
+  work: (client: SupabaseClient<Database>, actor: AdminActor) => Promise<Response>,
 ) {
   try {
     const client = await createServerSupabaseClient({ writableCookies: true });
     if (!client) throw new MediaError("Configure Supabase before using Creations.", 503);
-    authorizeCreation(await getClientAccessState(client), operation === "edit");
+    const { actor } = authorizeCreation(await getClientAccessState(client), operation === "edit");
     if (operation !== "list") assertAdminOrigin(request);
     if (operation === "edit" && request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
       throw new MediaError("Send the deadline as JSON.", 415);
     }
-    return await work(client);
+    return await work(createAdminDatabaseClient(actor), actor);
   } catch (error) {
     // Never send or log raw upstream responses, which can contain a preview grant.
     const safe = error instanceof MediaError ? error : new MediaError("Creations is unavailable. Please retry.", 503);
