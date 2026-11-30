@@ -1,4 +1,5 @@
 import type { MediaAsset } from "../media/types";
+import type { CreationListResult, CreationRecord, PreviewGrant } from "../creations/types";
 import type { PhotographyAlbum, PhotographyAlbumItem, PhotographyItem, PhotographyItemTag, PhotographyTag } from "../photography/types";
 
 /** Schema contract; update alongside supabase/schemas changes. */
@@ -45,6 +46,18 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      s2v__admin_creations: {
+        Args: { p_before_time?: string; p_before_id?: string };
+        Returns: CreationListResult;
+      };
+      s2v__admin_edit_expiry: {
+        Args: { p_creation_id: string; p_expected_expires_at: string; p_expires_at: string };
+        Returns: CreationRecord & { server_now: string };
+      };
+      s2v__admin_open_preview: {
+        Args: { p_creation_id: string };
+        Returns: PreviewGrant;
+      };
       photography_edit_items: { Args: { p_ids: string[]; p_metadata?: Record<string, unknown>; p_tag_ids?: string[] | null; p_album_ids?: string[] | null; p_expected_updated_at?: string | null; p_gps_reviewed?: boolean; p_assignment_mode?: string }; Returns: PhotographyItem[] };
       photography_order_album: { Args: { p_album_id: string; p_item_ids: string[] }; Returns: undefined };
       photography_list: { Args: { p_filters: Record<string, unknown> }; Returns: { items: PhotographyItem[]; count: number } };

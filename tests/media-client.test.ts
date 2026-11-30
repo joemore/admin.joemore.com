@@ -71,4 +71,5 @@ test("byte formatting remains bounded for small files and multi-gigabyte videos"
   assert.equal(formatBytes(500), "500 B");
   assert.equal(formatBytes(2048), "2 KB");
   assert.equal(formatBytes(2 * 1024 ** 3), "2.0 GB");
+  assert.equal(formatBytes(1024 ** 3, "iec"), "1.0 GiB");
 });

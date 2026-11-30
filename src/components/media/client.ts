@@ -51,10 +51,11 @@ export function uploadBytes(
   });
 }
 
-export function formatBytes(size: number) {
+export function formatBytes(size: number, units: "short" | "iec" = "short") {
   if (size < 1024) return `${size} B`;
   const index = Math.min(Math.floor(Math.log(size) / Math.log(1024)), 3);
-  return `${(size / 1024 ** index).toFixed(index === 1 ? 0 : 1)} ${["B", "KB", "MB", "GB"][index]}`;
+  const labels = units === "iec" ? ["B", "KiB", "MiB", "GiB"] : ["B", "KB", "MB", "GB"];
+  return `${(size / 1024 ** index).toFixed(index === 1 ? 0 : 1)} ${labels[index]}`;
 }
 
 export function formatDate(value: string | null | undefined) {

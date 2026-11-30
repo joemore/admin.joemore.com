@@ -124,6 +124,17 @@ export default async function DashboardPage() {
           </div>
           <div className="module-grid">
             <Panel className="module-card">
+              <span className="module-icon module-icon-violet">
+                <Layers3 size={22} strokeWidth={1.5} />
+              </span>
+              <h3>Creations</h3>
+              <p>See when scenes were created, open a preview, and check how long each link will last.</p>
+              <Link href="/dashboard/creations" className="module-footer text-link">
+                <span>Open creations</span>
+                <ArrowRight size={14} />
+              </Link>
+            </Panel>
+            <Panel className="module-card">
               <span className="module-icon">
                 <FileText size={22} strokeWidth={1.5} />
               </span>

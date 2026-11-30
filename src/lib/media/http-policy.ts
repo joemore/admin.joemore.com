@@ -10,8 +10,8 @@ export function assertMediaAccess(state: AccessState) {
   throw new MediaError(state.status === "configuration" ? "Configure Supabase before using the Media Library." : "The authentication service is unavailable. Please try again.", 503);
 }
 
-/** Cookie-authenticated mutations accept JSON from this origin only. */
-export function assertMediaOrigin(request: Request) {
+/** Check the public Host because Admin can run behind a reverse proxy. */
+export function assertAdminOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host") || new URL(request.url).host;
   try {
@@ -22,6 +22,11 @@ export function assertMediaOrigin(request: Request) {
   } catch {
     throw new MediaError("This operation must be requested from the admin application.", 403);
   }
+}
+
+/** Cookie-authenticated media mutations also require JSON metadata. */
+export function assertMediaOrigin(request: Request) {
+  assertAdminOrigin(request);
   if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") {
     throw new MediaError("Send application/json metadata; file bytes must upload directly to R2.", 415);
   }

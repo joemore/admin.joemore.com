@@ -11,6 +11,7 @@ import {
   CircleHelp,
   FileText,
   ImageIcon,
+  Layers3,
   LayoutDashboard,
   Menu,
   PanelLeftClose,
@@ -50,6 +51,16 @@ function Navigation({
         )}
       </Link>
       <span className="nav-section-label nav-section-spaced">MANAGE</span>
+      <Link
+        onClick={onNavigate}
+        className={`nav-item ${pathname === "/dashboard/creations" ? "active" : ""}`}
+        aria-current={pathname === "/dashboard/creations" ? "page" : undefined}
+        href="/dashboard/creations"
+        title={compact ? "Creations" : undefined}
+      >
+        <Layers3 size={18} />
+        <span>Creations</span>
+      </Link>
       <button
         type="button"
         className="nav-item nav-disabled"
@@ -109,6 +120,7 @@ export function AdminShell({
   const pathname = usePathname();
   const title = pathname === "/dashboard/access"
     ? "Access & security"
+    : pathname === "/dashboard/creations" ? "Creations"
     : pathname.startsWith("/photography") ? "Photography"
     : pathname === "/dashboard/media" ? "Media library" : "Overview";
   const initial = (admin.email.charAt(0) || "A").toUpperCase();
