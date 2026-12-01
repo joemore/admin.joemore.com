@@ -10,7 +10,7 @@ import type {
   AdminRole,
 } from "../src/lib/supabase/database.types";
 
-const user = { id: "fixture-user", email: "fixture@example.invalid" };
+const user = { aal: "aal1", factors: [], id: "fixture-user", email: "fixture@example.invalid" };
 const membership: AdminMembership = {
   user_id: user.id,
   role: "super_admin",
@@ -23,6 +23,7 @@ function dependencies(
   row: AdminMembership | null = membership,
 ): AccessDependencies {
   return {
+    hasCloudflareAccess: async () => true,
     getVerifiedUser: async () => ({ data: user, error: null }),
     getMembership: async (id) => {
       assert.equal(id, user.id, "membership must use the verified identity");
@@ -33,6 +34,7 @@ function dependencies(
 
 test("a signed-out request cannot query membership and redirects to login", async () => {
   const state = await resolveAccess({
+    hasCloudflareAccess: async () => true,
     getVerifiedUser: async () => ({
       data: null,
       error: { name: "AuthSessionMissingError" },
@@ -154,4 +156,25 @@ test("unexpected transport exceptions fail closed", async () => {
 
 test("configuration state routes to setup/login", () => {
   assert.equal(accessRedirect({ status: "configuration" }), "/login");
+});
+
+test("a password session with an enrolled authenticator must verify before accessing Admin", async () => {
+  const deps = dependencies();
+  const factor = { id: "test-factor", factor_type: "totp", friendly_name: "Phone" };
+  deps.getVerifiedUser = async () => ({ data: { ...user, factors: [factor] }, error: null });
+  const state = await resolveAccess(deps);
+  assert.deepEqual(state, { status: "mfa", factors: [{ id: factor.id, label: "Phone" }] });
+  assert.equal(accessRedirect(state), "/mfa");
+  deps.getVerifiedUser = async () => ({ data: { ...user, aal: "aal2", factors: [factor] }, error: null });
+  assert.equal((await resolveAccess(deps)).status, "admin");
+  deps.getMembership = async () => ({ data: null, error: null });
+  assert.equal((await resolveAccess(deps)).status, "denied");
+});
+
+test("an existing verified MFA session still requires Cloudflare Access", async () => {
+  const deps = dependencies();
+  deps.getVerifiedUser = async () => ({ data: { ...user, aal: "aal2" }, error: null });
+  deps.hasCloudflareAccess = async () => false;
+  deps.getMembership = async () => { throw new Error("should not reach membership"); };
+  assert.deepEqual(await resolveAccess(deps), { status: "denied" });
 });

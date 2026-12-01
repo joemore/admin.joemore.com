@@ -160,7 +160,7 @@ yarn build
 yarn start
 ```
 
-Use HTTPS, preserve cookie and no-store headers, and configure an appropriate process manager and reverse proxy separately. Review Auth rate limits, session lifetime, allowed origins, backups, monitoring, and security updates before production use. Cloudflare Access may later add an outer layer; the application's server authorization and RLS remain necessary.
+Use HTTPS, preserve cookie and no-store headers, and configure an appropriate process manager and reverse proxy separately. Review Auth rate limits, session lifetime, allowed origins, backups, monitoring, and security updates before production use. The production Admin container requires `CLOUDFLARE_ACCESS_ISSUER` (the HTTPS team domain) and `CLOUDFLARE_ACCESS_AUD` (the Admin application audience) at runtime. Cloudflare must forward the signed Access assertion to the app. The server checks it before password sign-in and during protected requests. Supabase verifies the account, any enrolled MFA, and Admin membership. Direct loopback development supports testing Supabase login on localhost. Use an Access-protected staging hostname to test the full proxy path.
 
 ### GitHub Actions, GHCR, and Watchtower
 

@@ -9,7 +9,7 @@ test("every Media API operation requires a verified active administrator", () =>
     assert.throws(() => assertMediaAccess({ status }), (error) => error instanceof MediaError && error.status === code);
   }
   for (const role of ["super_admin", "admin", "editor"] as const) {
-    const state: AccessState = { status: "admin", admin: { userId: "verified-user", email: "admin@example.invalid", role, createdAt: "2026-01-01T00:00:00Z" } };
+    const state: AccessState = { status: "admin", admin: { userId: "verified-user", email: "admin@example.invalid", role, mfaEnabled: false, createdAt: "2026-01-01T00:00:00Z" } };
     assert.equal(assertMediaAccess(state), state.admin);
   }
 });

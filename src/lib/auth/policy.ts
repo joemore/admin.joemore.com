@@ -5,17 +5,26 @@ export type AdminIdentity = {
   email: string;
   role: AdminRole;
   createdAt: string;
+  mfaEnabled: boolean;
 };
 export type AccessState =
   | { status: "admin"; admin: AdminIdentity }
+  | { status: "mfa"; factors: { id: string; label: string }[] }
   | { status: "signed-out" }
   | { status: "configuration" }
   | { status: "denied" }
   | { status: "unavailable" };
 
-type VerifiedUser = { id: string; email?: string; is_anonymous?: boolean };
+type VerifiedUser = {
+  id: string;
+  email?: string;
+  is_anonymous?: boolean;
+  aal: string;
+  factors: { id: string; factor_type: string; friendly_name?: string }[];
+};
 type Result<T> = { data: T; error: unknown };
 export type AccessDependencies = {
+  hasCloudflareAccess: () => Promise<boolean>;
   getVerifiedUser: () => Promise<Result<VerifiedUser | null>>;
   getMembership: (userId: string) => Promise<Result<AdminMembership | null>>;
 };
@@ -54,7 +63,13 @@ export async function resolveAccess(
     }
     const user = userResult.data;
     if (!user) return { status: "signed-out" };
-    if (user.is_anonymous) return { status: "denied" };
+    if (user.is_anonymous || !await dependencies.hasCloudflareAccess()) return { status: "denied" };
+
+    if (user.aal !== "aal2" && user.factors.length) {
+      const factors = user.factors.filter(f => f.factor_type === "totp")
+        .map(f => ({ id: f.id, label: f.friendly_name || "Authenticator" }));
+      return { status: "mfa", factors };
+    }
 
     const membership = await dependencies.getMembership(user.id);
     if (membership.error) return { status: "unavailable" };
@@ -74,6 +89,7 @@ export async function resolveAccess(
         email: user.email ?? "Administrator",
         role: row.role,
         createdAt: row.created_at,
+        mfaEnabled: user.factors.length > 0,
       },
     };
   } catch {
@@ -85,6 +101,8 @@ export function accessRedirect(state: AccessState): string | null {
   switch (state.status) {
     case "admin":
       return null;
+    case "mfa":
+      return "/mfa";
     case "denied":
       return "/access-denied";
     case "unavailable":

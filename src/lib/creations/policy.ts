@@ -3,6 +3,7 @@ import { MediaError } from "../media/types";
 import type { CreationListResult, CreationPage, CreationRecord, CreationRow, PreviewGrant } from "./types";
 
 export function authorizeCreation(state: AccessState, editing: boolean) {
+  if (state.status === "mfa") throw new MediaError("Verify your authenticator to continue.", 403);
   if (state.status === "signed-out") throw new MediaError("Sign in to view creations.", 401);
   if (state.status === "denied") throw new MediaError("An active workspace membership is required.", 403);
   if (state.status !== "admin") throw new MediaError("Admin authentication is unavailable. Please retry.", 503);

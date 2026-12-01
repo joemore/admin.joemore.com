@@ -60,6 +60,14 @@ export default async function AccessPage() {
               </dd>
             </div>
             <div>
+              <dt>Multi-factor authentication</dt>
+              <dd>
+                <Badge tone={admin.mfaEnabled ? "success" : "neutral"} dot>
+                  {admin.mfaEnabled ? "Enabled" : "Not enabled"}
+                </Badge>
+              </dd>
+            </div>
+            <div>
               <dt>Auth user ID</dt>
               <dd>
                 <code className="user-id">{admin.userId}</code>

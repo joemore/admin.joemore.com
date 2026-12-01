@@ -83,6 +83,11 @@ export function LoginForm({ configured }: { configured: boolean }) {
           {state.error}
         </p>
       )}
+      <a className="text-link" href={process.env.NODE_ENV === "development"
+        ? "http://localhost:3000/auth?view=forgot"
+        : "https://www.joemore.com/auth?view=forgot"}>
+        Forgot password?
+      </a>
       <button
         className="button button-primary login-submit"
         type="submit"

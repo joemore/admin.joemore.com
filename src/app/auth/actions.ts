@@ -1,5 +1,7 @@
 "use server";
 
+import { headers } from "next/headers";
+import { acceptsAccessRequest } from "@/lib/auth/cloudflare";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -30,6 +32,9 @@ export async function signInAction(
 
   let destination: string;
   try {
+    if (!await acceptsAccessRequest(await headers())) {
+      return { error: "Open the Admin site through Cloudflare Access to sign in." };
+    }
     const { error } = await client.auth.signInWithPassword({
       email: validation.email,
       password: validation.password,
@@ -76,6 +81,9 @@ export async function signOutAction(
   const client = await createServerSupabaseClient({ writableCookies: true });
   if (!client) redirect("/login");
 
+  if (!await acceptsAccessRequest(await headers())) {
+    return { error: "Open the Admin site through Cloudflare Access to sign out." };
+  }
   const result = await revokeCurrentSession(client);
   if (result.error) return result;
 

@@ -13,6 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function LoginPage() {
   const config = getSupabaseConfig();
   const access = await getAccessState();
+  if (access.status === "mfa") redirect("/mfa");
   if (access.status === "admin") redirect("/dashboard");
   if (access.status === "denied") redirect("/access-denied");
   return (

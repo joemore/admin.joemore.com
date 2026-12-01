@@ -12,7 +12,7 @@ test("only verified active members can read or preview, and only administrators 
     for (const edit of [true, false]) assert.throws(() => authorizeCreation({ status }, edit));
   }
   for (const role of ["super_admin", "admin", "editor"] as const) {
-    const state: AccessState = { status: "admin", admin: { userId: id, email: "test@example.invalid", role, createdAt: stagedAt } };
+    const state: AccessState = { status: "admin", admin: { userId: id, email: "test@example.invalid", role, mfaEnabled: false, createdAt: stagedAt } };
     authorizeCreation(state, false);
     if (role === "editor") assert.throws(() => authorizeCreation(state, true));
     else authorizeCreation(state, true);
