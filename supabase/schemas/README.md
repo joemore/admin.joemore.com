@@ -13,6 +13,7 @@ Nothing here runs automatically. Application startup and `npm test` never apply 
 5. `005_software_downloads.sql` adds the Software Downloads catalogue, immutable releases and private file inventory. Install this file once in the existing Admin database. It creates its own restricted `software_private` schema. The optional [Studio product seed](../seeds/software_studio_products.sql) runs separately after 005. See [Software Downloads setup](../../docs/software-downloads-setup.md).
 
 6. `006_software_shop.sql` adds opt-in listings and the narrow, read-only storefront catalogue. Run after 005 and the optional Studio seed. The initial opt-in is limited to the production Command Center UUID. The [shop setup](../../docs/software-downloads-setup.md#enable-the-unlisted-software-shop) includes the operator check.
+7. `007_software_shop_coming_soon.sql` adds the read-only browsing projection and opts in the seven existing upcoming Studio scenes on first installation. Run after 006. The purchase catalogue continues to require a verified current stable release.
 
 For an existing v0.0.1 installation, install only step 3 after review; do not rerun steps 1 and 2. The full R2 credentials, CORS, caching, cleanup, and first-upload procedure is in [Media Library setup](../../docs/media-library-setup.md). No schema file imports or mutates existing R2 objects.
 

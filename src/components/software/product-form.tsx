@@ -93,7 +93,7 @@ export function ProductForm({ product, onSaved }: { product?: ProductRow; onSave
       </div>
       {product && <div className="software-shop-details">
         <label className="software-check"><input type="checkbox" name="included_in_shop" defaultChecked={product.included_in_shop} aria-describedby="shop-listing-help" />Include in software shop</label>
-        <p id="shop-listing-help">The shop is unlisted and accessible by direct link. A listed product appears when its current stable release has a verified primary download.</p>
+        <p id="shop-listing-help">The shop is unlisted and accessible by direct link. An upcoming product appears as Coming soon until you make its verified stable release current. Archiving the product or withdrawing its current stable release hides it.</p>
         <div className="software-fields"><label className="wide">Customer-facing compatibility<textarea name="shop_compatibility" rows={2} maxLength={1000} defaultValue={product.shop_compatibility || ""} aria-describedby="shop-compatibility-help" /></label></div>
         <p id="shop-compatibility-help">Write public requirements for the current stable release. Review them when you change that release.</p>
       </div>}
