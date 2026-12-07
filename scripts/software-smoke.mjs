@@ -7,6 +7,11 @@ const product = `/products/${id}`,
   release = `/releases/${id}`,
   file = `/files/${id}`;
 const routes = [
+  ["GET", "/orders"],
+  ["GET", "/orders/products"],
+  ["POST", "/orders"],
+  ["GET", `/orders/${id}`],
+  ["POST", `/orders/${id}`],
   ["GET", "/products"],
   ["POST", "/products"],
   ["GET", product],
@@ -43,7 +48,8 @@ for (const [method, path] of routes) {
     /private.*no-store/,
   );
 }
-for (const path of ["/software", "/software/new", `/software/${id}`]) {
+const pages = ["/software", "/software/new", `/software/${id}`, "/software/orders", "/software/orders/new", `/software/orders/${id}`];
+for (const path of pages) {
   const response = await fetch(new URL(path, base), {
     redirect: "manual",
     signal: AbortSignal.timeout(15000),
@@ -56,5 +62,5 @@ for (const path of ["/software", "/software/new", `/software/${id}`]) {
   );
 }
 console.log(
-  `PASS anonymous access rejected on ${routes.length} API operations and three pages`,
+  `PASS anonymous access rejected on ${routes.length} API operations and ${pages.length} pages`,
 );

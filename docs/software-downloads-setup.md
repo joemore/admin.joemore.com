@@ -112,4 +112,8 @@ Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. Run `py
 
 **Local rehearsal, 7 December 2026.** The SQL suite ran against disposable PostgreSQL 16.15. A desktop and mobile Chrome rehearsal used real PostgREST 16.7 and the Admin pages, with simulated Auth and private object storage. It verified the actual browser attachment filename and downloaded bytes, stable publication and withdrawal, and a standalone Blender product with two files. The storage suite exercised a failed multipart part, interrupted completion, independent verification retry, and the 175,928,131-byte Command Center candidate. All rehearsal artefacts stayed local.
 
-The future account contract is **product UUID → release UUID → file UUID**. A later entitlement service can resolve the chosen release and sign a file on demand after checking the customer’s access. Product slugs, object keys and expiring URLs are unsuitable as purchase identifiers. Payments and customer delivery will use that later integration.
+## Guest test orders
+
+After the shop migrations through 007, apply [008_software_test_orders.sql](../supabase/schemas/008_software_test_orders.sql) once in JoeMore Studio. Open **Software Downloads → Orders → Create test order** to send a guest the current priced, verified software release. Each test line pins the product, release and file UUIDs. Order details show delivery, account claim and access status, with actions to resend or revoke.
+
+Use **Local email capture** to inspect a message in Mailpit. For your own inbox, select the Resend transport in Admin's server environment and enter your email in the order form. The complete localhost setup, manual send steps and test results are in the public checkout's `docs/software-shop/guest-orders.md`.

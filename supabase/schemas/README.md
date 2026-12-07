@@ -14,6 +14,7 @@ Nothing here runs automatically. Application startup and `npm test` never apply 
 
 6. `006_software_shop.sql` adds opt-in listings and the narrow, read-only storefront catalogue. Run after 005 and the optional Studio seed. The initial opt-in is limited to the production Command Center UUID. The [shop setup](../../docs/software-downloads-setup.md#enable-the-unlisted-software-shop) includes the operator check.
 7. `007_software_shop_coming_soon.sql` adds the read-only browsing projection and opts in the seven existing upcoming Studio scenes on first installation. Run after 006. The purchase catalogue continues to require a verified current stable release.
+8. [008_software_test_orders.sql](008_software_test_orders.sql) adds the separate test-order ledger, delivery receipts and guest entitlements. On a database with 001–007 installed, run only 008 as `postgres` in SQL Editor. Keep `software_order_private` outside the Data API's exposed schemas. The migration creates the objects and reloads the schema cache in one transaction. Run `python3 -B supabase/tests/software_test_orders.py` to exercise a disposable, socket-only PostgreSQL cluster with fixture Auth identities.
 
 For an existing v0.0.1 installation, install only step 3 after review; do not rerun steps 1 and 2. The full R2 credentials, CORS, caching, cleanup, and first-upload procedure is in [Media Library setup](../../docs/media-library-setup.md). No schema file imports or mutates existing R2 objects.
 

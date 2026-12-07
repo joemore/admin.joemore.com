@@ -33,7 +33,9 @@ export function SoftwareLibrary() {
 
   return <section className="software-page">
     <div className="page-heading"><div><h1>Software Downloads</h1></div>
-      <Link href="/software/new" className="button button-primary"><Plus size={16} />New product</Link>
+      <div className="media-actions"><Link href="/software/orders" className="media-button">Orders</Link>
+        <Link href="/software/new" className="button button-primary"><Plus size={16} />New product</Link>
+      </div>
     </div>
     <StorageSetup steps={data?.storage_setup} />
     <Problem error={error} retry={refresh} />
