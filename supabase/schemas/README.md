@@ -10,7 +10,7 @@ Nothing here runs automatically. Application startup and `npm test` never apply 
 2. `002_admin_access.sql` — private schema and current-identity helper.
 3. `003_media_assets.sql` — managed-media metadata, protected storage identity, upload lifecycle fields, active-admin RLS, and restricted metadata-edit grants.
 4. `004_photography.sql` — private photography metadata, reusable tags, albums, transactional metadata/bulk assignment and ordering RPCs, and admin-only read policies. Existing v0.0.2 installations need only this new file. Review [Photography setup](../../docs/photography-setup.md) before enabling imports.
-5. `005_software_downloads.sql` adds the Software Downloads catalogue, immutable releases and private file inventory. Install this file once on an existing installation with 001–004. The optional [Studio product seed](../seeds/software_studio_products.sql) runs separately after 005. See [Software Downloads setup](../../docs/software-downloads-setup.md).
+5. `005_software_downloads.sql` adds the Software Downloads catalogue, immutable releases and private file inventory. Install this file once in the existing Admin database. It creates its own restricted `software_private` schema. The optional [Studio product seed](../seeds/software_studio_products.sql) runs separately after 005. See [Software Downloads setup](../../docs/software-downloads-setup.md).
 
 For an existing v0.0.1 installation, install only step 3 after review; do not rerun steps 1 and 2. The full R2 credentials, CORS, caching, cleanup, and first-upload procedure is in [Media Library setup](../../docs/media-library-setup.md). No schema file imports or mutates existing R2 objects.
 
@@ -67,15 +67,13 @@ References: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/ro
 
 ## Software Downloads
 
-For an existing installation where 001–004 have been applied, run **only** `supabase/schemas/005_software_downloads.sql` using the trusted SQL Editor. Next, run `supabase/seeds/software_studio_products.sql` to add the eight Studio products. A fresh database takes 001 through 005 in the numbered order above, then the optional seed. The seed uses each unique Studio scene ID to preserve edits across reruns. It leaves pricing and releases empty.
+For an existing Admin membership installation, run **only** `supabase/schemas/005_software_downloads.sql` using the trusted SQL Editor. Next, run `supabase/seeds/software_studio_products.sql` to add the eight Studio products. A fresh database takes 001 through 005 in the numbered order above, then the optional seed. The seed uses each unique Studio scene ID to preserve edits across reruns. It leaves pricing and releases empty.
 
-Run the following read-only preflight in Studio before applying 005. Look for the existing foundation objects and the three Supabase roles. The five software object names should return NULL on a fresh installation of this feature. Investigate existing names or a missing prerequisite before applying the schema.
+Run the following read-only preflight in Studio before applying 005. Check the Auth and membership tables and the three Supabase roles. The five software object names should return NULL on a fresh installation of this feature. Investigate existing names or a missing prerequisite before applying the schema.
 
 ```sql
 select to_regclass('public.admin_users') as membership,
-       to_regprocedure('private.is_admin()') as admin_check,
-       to_regclass('public.media_assets') as media,
-       to_regclass('public.photography_items') as photography,
+       to_regclass('auth.users') as auth_users,
        to_regrole('anon') as anonymous_role,
        to_regrole('authenticated') as session_role,
        to_regrole('service_role') as admin_service;
@@ -83,7 +81,7 @@ select to_regclass('public.software_products') as products,
        to_regclass('public.software_releases') as releases,
        to_regclass('public.software_release_files') as files,
        to_regprocedure('public.software_action(text,jsonb)') as public_rpc,
-       to_regprocedure('private.software_action(text,jsonb)') as private_implementation;
+       to_regnamespace('software_private') as software_schema;
 ```
 
 After installation, run these read-only checks. All three tables should have RLS enabled and forced. Anonymous and authenticated roles should have no SELECT privilege. The service role should have SELECT and RPC execution. New catalogues with the optional seed should show eight Studio products, zero releases, zero files and zero current versions.
@@ -104,7 +102,7 @@ select (select count(*) from public.software_products where studio_scene_id is n
        (select count(current_stable_release_id) from public.software_products) as current_versions;
 ```
 
-The trusted Admin server validates the session, current membership, MFA and mutation origin. Its secret client reads all three tables and calls the service-only `software_action` RPC for writes. The RPC locks each product, release and file in that order. It checks the caller's expected revision, current pointer or upload lease for the relevant action. Adding, verifying or detaching a file advances the draft revision. Removing a draft's primary file makes the earliest remaining attachment primary, preserving its verified bytes. Keep `private` outside the exposed Data API schemas. The public invoker delegates to a service-only function in that private schema.
+The trusted Admin server validates the session, current membership, MFA and mutation origin. Its secret client reads all three tables and calls the service-only `software_action` RPC for writes. The RPC locks each product, release and file in that order. It checks the caller's expected revision, current pointer or upload lease for the relevant action. Adding, verifying or detaching a file advances the draft revision. Removing a draft's primary file makes the earliest remaining attachment primary, preserving its verified bytes. Keep `software_private` outside the exposed Data API schemas. The public invoker delegates to the service-only function there.
 
 Future customer entitlements can refer to product UUID → release UUID → file UUID. A customer delivery service can use that chain to select verified release bytes after checking entitlement. Archive and withdrawal retain the data at those identifiers. Only a draft attachment detached by the upload lifecycle can be cleaned up.
 

@@ -4,24 +4,26 @@ The Admin library lives at `/software`. A product can have multiple releases, an
 
 ## Install the catalogue
 
-Use the trusted postgres role in Supabase Studio’s SQL Editor. Existing installations with 001–004 applied run these files in order:
+Use the trusted postgres role in Supabase Studio’s SQL Editor for the same project that Admin uses for sign-in. On an existing Admin installation, run these files in order:
 
-1. Run `supabase/schemas/005_software_downloads.sql` **once**. For a new database, first install 001–004 in the order given in the [schema README](../supabase/schemas/README.md).
+1. Run `supabase/schemas/005_software_downloads.sql` **once**. It creates its own restricted `software_private` schema. The catalogue can be installed independently of Media, Photography and the shared `private` schema. For a fresh installation of the full Admin app, follow the [numbered installation order](../supabase/schemas/README.md).
 2. Run `supabase/seeds/software_studio_products.sql` to add the eight public Studio products. This optional seed can run again. Matching the stable scene ID preserves edited titles, slugs, covers and prices. The seed creates catalogue metadata only.
 
-Before step 1, this read-only check should show the existing membership and Photography tables and helper. The last four entries should be null. Investigate existing software objects before applying the schema.
+Before step 1, run this read-only check. An existing Admin project should have the membership and Auth tables. The five software entries should be null before the first successful install. If membership is missing, confirm you selected the project used by Admin before setting up its membership foundation.
 
 ```sql
 select to_regclass('public.admin_users') as membership,
-       to_regprocedure('private.is_admin()') as admin_check,
-       to_regclass('public.photography_items') as photography,
+       to_regclass('auth.users') as auth_users,
+       to_regnamespace('software_private') as software_schema,
        to_regclass('public.software_products') as products,
        to_regclass('public.software_releases') as releases,
        to_regclass('public.software_release_files') as files,
        to_regprocedure('public.software_action(text,jsonb)') as action;
 ```
 
-After both steps, run these read-only checks. A fresh seed yields eight Studio products, zero releases and zero files. RLS should be enabled on all three tables. The browser grants below should be false and the service grant true. Keep `private` outside the Data API exposed schemas. If the Data API has a stale schema cache, use its normal schema reload procedure.
+If an earlier copy of 005 reported `3F000: schema "private" does not exist`, the error aborted the transaction. If the SQL session still reports an aborted transaction, issue `ROLLBACK;` in that session. After the preflight confirms the software objects are absent, open the updated file and run it in full, then run the seed. If 005 previously succeeded, keep that installation and its existing routines.
+
+After both steps, run these read-only checks. A fresh seed yields eight Studio products, zero releases and zero files. RLS should be enabled on all three tables. The browser grants below should be false and the service grant true. Keep `software_private` outside the Data API exposed schemas. If the Data API has a stale schema cache, use its normal schema reload procedure.
 
 ```sql
 select count(*) filter (where studio_scene_id is not null) as studio_products,

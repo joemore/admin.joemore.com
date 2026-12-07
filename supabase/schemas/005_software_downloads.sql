@@ -1,5 +1,11 @@
--- Apply once after 001–004. All customer packages remain in the dedicated private R2 bucket.
+-- Apply once in the Admin Supabase database as postgres. Keep software_private outside the Data API.
 begin;
+
+-- Own this namespace so Software Downloads can be installed independently of Media and Photography.
+-- An existing schema of the same name deliberately stops this apply-once installation.
+create schema software_private;
+revoke all on schema software_private from public, anon, authenticated, service_role;
+grant usage on schema software_private to service_role;
 
 create table public.software_products (
   id uuid primary key default gen_random_uuid(),
@@ -95,7 +101,7 @@ create index software_releases_history_idx on public.software_releases(product_i
 create index software_releases_creator_idx on public.software_releases(created_by);
 
 -- These guards also protect integrity during normal SQL maintenance.
-create function private.software_product_guard() returns trigger language plpgsql security invoker set search_path='' as $$
+create function software_private.software_product_guard() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
   if tg_op = 'UPDATE' then
     if (new.id,new.created_at,new.created_by) is distinct from (old.id,old.created_at,old.created_by) then
@@ -111,9 +117,9 @@ begin
   return new;
 end $$;
 create trigger software_product_guard before insert or update on public.software_products
-  for each row execute function private.software_product_guard();
+  for each row execute function software_private.software_product_guard();
 
-create function private.software_release_guard() returns trigger language plpgsql security invoker set search_path='' as $$
+create function software_private.software_release_guard() returns trigger language plpgsql security invoker set search_path='' as $$
 declare verified boolean; primaries integer;
 begin
   if tg_op = 'DELETE' then raise exception 'Keep release history' using errcode='23514'; end if;
@@ -146,9 +152,9 @@ begin
   return new;
 end $$;
 create trigger software_release_guard before insert or update or delete on public.software_releases
-  for each row execute function private.software_release_guard();
+  for each row execute function software_private.software_release_guard();
 
-create function private.software_file_guard() returns trigger language plpgsql security invoker set search_path='' as $$
+create function software_private.software_file_guard() returns trigger language plpgsql security invoker set search_path='' as $$
 declare release_state text; only_primary_changed boolean := false;
 begin
   if tg_op = 'DELETE' then
@@ -179,11 +185,11 @@ begin
   return new;
 end $$;
 create trigger software_file_guard before insert or update or delete on public.software_release_files
-  for each row execute function private.software_file_guard();
+  for each row execute function software_private.software_file_guard();
 
 -- Only reviewable inventory changes invalidate a draft revision. Progress, leases and tombstone
 -- maintenance can continue without invalidating a simultaneous metadata or publication request.
-create function private.software_refresh_inventory() returns trigger language plpgsql security invoker set search_path='' as $$
+create function software_private.software_refresh_inventory() returns trigger language plpgsql security invoker set search_path='' as $$
 begin
   if tg_op = 'UPDATE' then
     if old.upload_state in ('cancelled','cleanup') then return null; end if;
@@ -204,7 +210,7 @@ begin
   return null;
 end $$;
 create trigger software_refresh_inventory after insert or update of upload_state,is_primary on public.software_release_files
-  for each row execute function private.software_refresh_inventory();
+  for each row execute function software_private.software_refresh_inventory();
 
 alter table public.software_products enable row level security;
 alter table public.software_releases enable row level security;
@@ -217,8 +223,8 @@ revoke all privileges on table public.software_products,public.software_releases
 grant select on table public.software_products,public.software_releases,public.software_release_files to service_role;
 
 -- The service has read-only table grants. All writes share the product → release → file lock order.
--- This definer is owned by the trusted installing postgres role in the unexposed private schema.
-create function private.software_action(p_action text, p_data jsonb) returns jsonb
+-- This definer is owned by the trusted installing postgres role in the unexposed software_private schema.
+create function software_private.software_action(p_action text, p_data jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare
   p public.software_products;
@@ -365,9 +371,8 @@ begin
 end $$;
 
 create function public.software_action(p_action text, p_data jsonb) returns jsonb
-language sql volatile security invoker set search_path='' as $$ select private.software_action(p_action,p_data) $$;
-revoke all on function private.software_product_guard(),private.software_release_guard(),private.software_file_guard(),private.software_refresh_inventory(),
-  private.software_action(text,jsonb),public.software_action(text,jsonb) from public,anon,authenticated,service_role;
-grant usage on schema private to service_role;
-grant execute on function private.software_action(text,jsonb),public.software_action(text,jsonb) to service_role;
+language sql volatile security invoker set search_path='' as $$ select software_private.software_action(p_action,p_data) $$;
+revoke all on function software_private.software_product_guard(),software_private.software_release_guard(),software_private.software_file_guard(),software_private.software_refresh_inventory(),
+  software_private.software_action(text,jsonb),public.software_action(text,jsonb) from public,anon,authenticated,service_role;
+grant execute on function software_private.software_action(text,jsonb),public.software_action(text,jsonb) to service_role;
 commit;

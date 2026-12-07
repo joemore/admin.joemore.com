@@ -72,7 +72,7 @@ def verify(db, f):
     return run(db, "file_update", file_id=f["id"], expected_state="verifying", expected_token=token, patch=patch)
 
 
-def install(db):
+def install(db, schema_files):
     db.sql("""
       create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth; create table auth.users(id uuid primary key);
@@ -83,7 +83,7 @@ def install(db):
       alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
       alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
     """)
-    for path in sorted(SCHEMAS.glob("[0-9][0-9][0-9]_*.sql")):
+    for path in schema_files:
         db.sql(path.read_text())
     db.sql(f"insert into auth.users values('{AUTHOR}'),('{CUSTOMER}');"
            f"insert into public.admin_users(user_id,role) values('{AUTHOR}','admin')")
@@ -99,7 +99,7 @@ def install(db):
                    "and studio_url='https://www.joemore.com/studio-tool?scene=' || studio_scene_id "
                    "and demo_url='https://3d-scenes.joemore.com/' || studio_scene_id || '/'")
     assert media == '8'
-    print("PASS numbered schema installation, repeat-safe eight-scene seed, preserved edits and empty release catalogue")
+    print("PASS schema installation, repeat-safe eight-scene seed, preserved edits and empty release catalogue")
 
 
 def permissions(db):
@@ -108,7 +108,11 @@ def permissions(db):
         for table in ("software_products", "software_releases", "software_release_files"):
             db.sql(session + f"select * from public.{table}", "42501")
         db.sql(session + call("create_product"), "42501")
-        db.sql(session + "select private.software_action('create_product','{}')", "42501")
+        db.sql(session + "select software_private.software_action('create_product','{}')", "42501")
+        assert db.sql(f"select has_schema_privilege('{role}','software_private','USAGE') "
+                      f"or has_schema_privilege('{role}','software_private','CREATE')") == "f"
+    assert db.sql("select has_schema_privilege('service_role','software_private','USAGE') "
+                  "and not has_schema_privilege('service_role','software_private','CREATE')") == "t"
     for name in ("software_products","software_releases","software_release_files"):
         assert db.sql(f"select relrowsecurity and relforcerowsecurity from pg_class where oid='public.{name}'::regclass") == "t"
         db.sql(SERVICE + f"delete from public.{name}", "42501")
@@ -241,6 +245,18 @@ def races(db,product_id,earlier):
 
 if __name__ == "__main__":
     with disposable_database() as database:
-        install(database)
+        install(database, (SCHEMAS / "001_admin_users.sql", SCHEMAS / "005_software_downloads.sql"))
+        assert database.sql("select to_regnamespace('private') is null "
+                            "and to_regclass('public.media_assets') is null "
+                            "and to_regclass('public.photography_items') is null") == "t"
+        permissions(database)
+        command = database.sql(SERVICE + "select id from public.software_products where studio_scene_id='command-center'")
+        release(database, command, "0.0.1", "prerelease")
+        assert database.sql(SERVICE + "select state from public.software_releases") == "draft"
+        database.sql((SCHEMAS / "002_admin_access.sql").read_text())
+        assert database.sql("select to_regprocedure('private.is_admin()') is not null") == "t"
+        print("PASS membership-only installation, service RPC, and independent subsequent Admin access installation")
+    with disposable_database() as database:
+        install(database, sorted(SCHEMAS.glob("[0-9][0-9][0-9]_*.sql")))
         permissions(database)
         check(database)
