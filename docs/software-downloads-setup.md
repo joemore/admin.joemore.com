@@ -41,6 +41,30 @@ select has_table_privilege('anon','public.software_products','select') as anonym
        has_function_privilege('service_role','public.software_action(text,jsonb)','execute') as service_write;
 ```
 
+## Enable the unlisted software shop
+
+Use the `postgres` role in JoeMore Supabase Studio. On an existing catalogue with 006 installed, run only **[supabase/schemas/007_software_shop_coming_soon.sql](../supabase/schemas/007_software_shop_coming_soon.sql)**. If only 005 is installed, run [006_software_shop.sql](../supabase/schemas/006_software_shop.sql) followed by 007. On a fresh catalogue, install 005, run the optional Studio product seed, then run 006 and 007. Apply the SQL before deploying the updated public site and Admin.
+
+006 includes the production Command Center UUID, `825d1e85-df61-4575-9d91-27c7be05e589`. The Studio seed generates fresh UUIDs on other installations. On its first run, 007 opts in the seven remaining known Studio scene IDs that are unarchived, have an eligible slug and have never published a stable release. Each file preserves later editorial choices on rerun and requests a PostgREST schema cache reload.
+
+In **Software → Details**, select **Include in software shop** and save. The shop is accessible by direct link. A listed upcoming product can show its public description, cover and approved demo or Studio link. Its price, version, file size and compatibility remain private during this stage. Creating a draft or publishing a first stable release leaves the product marked **Coming soon**. Selecting **Make current stable** makes the product available with its verified primary download details. Clearing its price and currency shows pricing as pending. Archiving, unlisting, or withdrawing the current stable release removes the product from public browsing and cart refresh. A later published stable can return an included product to the shop when selected as current.
+
+Review customer-facing compatibility when changing the current stable release. Listed products require a unique slug other than `cart` or `checkout`. The projections serve Studio artwork and Viewer/Studio links from their JoeMore origins, plus public image assets under `https://cdn.joemore.com/u/`. Unsupported URLs are omitted.
+
+The public site uses the JoeMore publishable key. `public.software_shop_browse` serves available products and previews. `public.software_shop_catalogue` serves cart and order review and contains only included, unarchived products with their own published current stable and a verified primary file. Keep `software_private` outside the exposed API schemas. The service-only Details editor saves listing choices alongside metadata under the product's expected revision.
+
+In the SQL Editor, verify the two public results.
+
+```sql
+begin;
+set local role anon;
+select slug, availability, stable_version, size_bytes from public.software_shop_browse order by slug;
+select slug, price_minor, currency, stable_version, size_bytes from public.software_shop_catalogue order by slug;
+rollback;
+```
+
+With all eight Studio products included, unarchived and the other seven still upcoming, a draft-only Command Center yields eight Coming soon listings and an empty purchase catalogue. If its verified version `1.0.0` is current, the browse result contains one available Command Center (175,487,466 bytes) and seven Coming soon listings. Check the query results for the state in this installation. Run `python3 -B supabase/tests/software_shop.py` to exercise both projections and grants, listing and removal, draft preparation, first publication, promotion to current stable and withdrawal against disposable PostgreSQL clusters.
+
 ## Configure private R2
 
 1. Create `joemore-com-software-downloads` in the Cloudflare R2 account used by Admin. Disable the public r2.dev URL and leave Custom Domains empty. Release bytes belong only in this bucket. Cover artwork can use a public Studio or CDN image URL.

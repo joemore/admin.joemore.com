@@ -1,6 +1,6 @@
 import { body, json, softwareRoute, type RouteId } from "@/lib/software/api";
 import { productDetail, mutateCatalogue } from "@/lib/software/catalogue";
-import { productInput, revision, uuid } from "@/lib/software/validation";
+import { productDetailsInput, revision, uuid } from "@/lib/software/validation";
 
 export function GET(request: Request, route: RouteId) {
   return softwareRoute(request, async (ctx) =>
@@ -14,7 +14,7 @@ export function PATCH(request: Request, route: RouteId) {
   return softwareRoute(request, async (ctx) => {
     const input = await body(request);
     const product = await mutateCatalogue(ctx.db, "edit_product", {
-      ...productInput(input),
+      ...productDetailsInput(input),
       product_id: uuid((await route.params).id),
       expected_updated_at: revision(input),
     });

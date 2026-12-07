@@ -66,7 +66,10 @@ export function ProductForm({ product, onSaved }: { product?: ProductRow; onSave
           price_minor: price, currency: currency || null, studio_scene_id: value("studio_scene_id") || null,
           studio_url: value("studio_url") || null, demo_url: value("demo_url") || null,
           internal_notes: value("internal_notes") || null,
-          ...(product ? { archived: form.has("archived"), expected_updated_at: product.updated_at } : {}),
+          ...(product ? {
+            archived: form.has("archived"), expected_updated_at: product.updated_at,
+            included_in_shop: form.has("included_in_shop"), shop_compatibility: value("shop_compatibility") || null,
+          } : {}),
         }, product ? "PATCH" : "POST");
       onSaved(saved);
     } catch (reason) { setError(errorText(reason)); }
@@ -88,6 +91,12 @@ export function ProductForm({ product, onSaved }: { product?: ProductRow; onSave
         <label>List price<input inputMode="decimal" name="price" placeholder="Unset" defaultValue={displayPrice(product)} /></label>
         <label>Currency<input name="currency" minLength={3} maxLength={3} pattern="[A-Za-z]{3}" placeholder="Unset" defaultValue={product?.currency || ""} /></label>
       </div>
+      {product && <div className="software-shop-details">
+        <label className="software-check"><input type="checkbox" name="included_in_shop" defaultChecked={product.included_in_shop} aria-describedby="shop-listing-help" />Include in software shop</label>
+        <p id="shop-listing-help">The shop is unlisted and accessible by direct link. An upcoming product appears as Coming soon until you make its verified stable release current. Archiving the product or withdrawing its current stable release hides it.</p>
+        <div className="software-fields"><label className="wide">Customer-facing compatibility<textarea name="shop_compatibility" rows={2} maxLength={1000} defaultValue={product.shop_compatibility || ""} aria-describedby="shop-compatibility-help" /></label></div>
+        <p id="shop-compatibility-help">Write public requirements for the current stable release. Review them when you change that release.</p>
+      </div>}
       <details className="software-advanced"><summary><Settings2 size={15} />Advanced</summary>
         <div className="software-fields">
           <label>Studio scene ID<input name="studio_scene_id" defaultValue={product?.studio_scene_id || ""} /></label>

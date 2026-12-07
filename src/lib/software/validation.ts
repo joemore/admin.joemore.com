@@ -97,6 +97,21 @@ export function productInput(body: Record<string, unknown>) {
     throw new MediaError("Invalid archive setting.");
   return values;
 }
+export function productDetailsInput(body: Record<string, unknown>) {
+  const values = productInput(body);
+  if (Object.hasOwn(body, "included_in_shop")) {
+    if (typeof body.included_in_shop !== "boolean")
+      throw new MediaError("Choose whether to include this product in the software shop.");
+    values.included_in_shop = body.included_in_shop;
+  }
+  if (Object.hasOwn(body, "shop_compatibility")) {
+    const text = body.shop_compatibility;
+    if (text !== null && (typeof text !== "string" || text.length > 1000))
+      throw new MediaError("Use up to 1,000 characters for customer-facing compatibility.");
+    values.shop_compatibility = text;
+  }
+  return values;
+}
 export function releaseInput(body: Record<string, unknown>) {
   const values = pick(body, releaseFields);
   if (
@@ -122,6 +137,8 @@ export function softwareDatabaseError(error: {
   message?: string;
 }): never {
   const code = error.code || "";
+  if (code === "PGRST202" && error.message?.includes("software_edit_shop_product"))
+    throw new MediaError("Install supabase/schemas/006_software_shop.sql and reload the Supabase Data API schema cache.", 503, "schema_required");
   if (
     [
       "42P01",
@@ -139,6 +156,8 @@ export function softwareDatabaseError(error: {
       "schema_required",
     );
   const message = error.message || "";
+  if (code === "23514" && message.includes("software_shop_slug_available"))
+    throw new MediaError("Choose a different product slug. The software shop uses cart and checkout for order review.");
   if (code === "23514" && message.includes('"software_releases_version_check"'))
     throw new MediaError(
       "Enter a SemVer version such as 0.0.1, 1.0.0-beta.1 or 1.0.0.",
