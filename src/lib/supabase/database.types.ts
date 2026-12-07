@@ -57,6 +57,7 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      software_edit_shop_product: { Args: { p_data: Record<string, unknown> }; Returns: ProductRow };
       software_action: { Args: { p_action: string; p_data: Record<string, unknown> }; Returns: ProductRow | ReleaseRow | SoftwareFileRow | null };
       s2v__admin_creations: {
         Args: { p_before_time?: string; p_before_id?: string };

@@ -6,6 +6,7 @@ import {
 } from "../src/lib/media/http-policy";
 import {
   expectedCurrent,
+  productDetailsInput,
   productInput,
   releaseInput,
   revision,
@@ -62,6 +63,15 @@ test("catalogue metadata excludes ownership, stable pointers, status and private
     price_minor: 0,
     currency: "GBP",
   });
+});
+test("shop fields can be saved deliberately from Details", () => {
+  const edit = { included_in_shop: true, shop_compatibility: "WebGL 2" };
+  assert.deepEqual(productInput(edit), {});
+  assert.deepEqual(productDetailsInput(edit), edit);
+  assert.deepEqual(productDetailsInput({ included_in_shop: false }), { included_in_shop: false });
+  assert.throws(() => productDetailsInput({ included_in_shop: "false" }));
+  assert.throws(() => productDetailsInput({ shop_compatibility: "x".repeat(1001) }));
+  assert.throws(() => softwareDatabaseError({ code: "23514", message: "software_shop_slug_available" }), /cart and checkout/);
 });
 test("concurrent edits require an explicit expected revision or current pointer", () => {
   assert.equal(expectedCurrent({ expected_current_id: null }), null);

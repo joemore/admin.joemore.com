@@ -7,6 +7,9 @@
 .software-toolbar { flex-wrap: wrap; }
 .software-check { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; }
 .software-check input { accent-color: var(--accent); }
+.software-shop-details { margin-block: 18px; display: grid; gap: 5px; }
+.software-shop-details p { color: var(--muted); font-size: 12px; }
+.software-shop-details .software-fields { margin-top: 10px; }
 .software-grid { list-style: none; padding: 19px; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 18px; }
 .software-grid li, .software-card, .software-title { min-width: 0; }
 .software-card { display: flex; flex-direction: column; height: 100%; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-input); }

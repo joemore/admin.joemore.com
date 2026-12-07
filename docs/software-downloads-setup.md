@@ -41,6 +41,25 @@ select has_table_privilege('anon','public.software_products','select') as anonym
        has_function_privilege('service_role','public.software_action(text,jsonb)','execute') as service_write;
 ```
 
+## Enable the unlisted software shop
+
+On the existing production Admin database, run **[supabase/schemas/006_software_shop.sql](../supabase/schemas/006_software_shop.sql)** as `postgres` in JoeMore Supabase Studio. Apply it before deploying the updated Admin and public site. On a fresh installation, install 005 first, then the optional Studio seed, then 006. The seed generates its own product UUIDs. The production bootstrap applies only to `825d1e85-df61-4575-9d91-27c7be05e589`. Reapplying 006 preserves later editorial edits, including a decision to remove Command Center. The SQL reloads the PostgREST schema cache.
+
+Open the product in **Software → Details**, check **Include in software shop**, and save. Review the title, summary, artwork, price and customer-facing compatibility for the current stable release. Repeat the compatibility review when changing stable versions. Clear the price and currency to announce pricing later. The shop is accessible by direct link. Inclusion, archiving and selection of a current stable release are independent actions. A shop product needs explicit inclusion, an active product and its own published stable release with a verified primary file. The shop reserves the slugs `cart` and `checkout`.
+
+The public site reads `public.software_shop_catalogue` with the JoeMore publishable key. Keep `software_private` outside the exposed API schemas. The projection serves Studio artwork and Viewer/Studio links from their JoeMore origins, plus public image assets under `https://cdn.joemore.com/u/`. Unsupported links are omitted. Database privileges allow the public roles to read only this projection from the software catalogue. The Details editor saves the new fields through a service-only RPC alongside metadata and its expected revision.
+
+In the SQL Editor, check the rows website visitors can see.
+
+```sql
+begin;
+set local role anon;
+select id, slug, price_minor, currency, stable_version, size_bytes from public.software_shop_catalogue order by slug;
+rollback;
+```
+
+For the initial production catalogue, expect Command Center at version `1.0.0`, 175,487,466 bytes, subject to later release and listing choices. For repeatable local checks, run `python3 -B supabase/tests/software_shop.py`. This suite creates a socket-only database with the eight scenes, verifies inclusion and exclusion as anonymous and signed-in visitors, checks effective grants and exercises the listing control with an additional desktop product.
+
 ## Configure private R2
 
 1. Create `joemore-com-software-downloads` in the Cloudflare R2 account used by Admin. Disable the public r2.dev URL and leave Custom Domains empty. Release bytes belong only in this bucket. Cover artwork can use a public Studio or CDN image URL.

@@ -20,6 +20,8 @@ export type ProductRow = {
   currency: string | null;
   internal_notes: string | null;
   archived: boolean;
+  included_in_shop: boolean;
+  shop_compatibility: string | null;
   current_stable_release_id: string | null;
   created_by: string | null;
   created_at: string;
