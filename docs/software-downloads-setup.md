@@ -4,7 +4,7 @@ The Admin library lives at `/software`. A product can have multiple releases, an
 
 ## Install the catalogue
 
-Use the trusted postgres role in Supabase Studio’s SQL Editor for the same project that Admin uses for sign-in. On an existing Admin installation, run these files in order:
+For production, open [JoeMore Supabase Studio](https://studio-supabase.joemore.com), choose **SQL Editor**, and use the `postgres` role. Check that the address bar shows `studio-supabase.joemore.com`. This is the Studio for the Admin API at `api-supabase.joemore.com`. On an existing Admin installation, run these files in order.
 
 1. Run `supabase/schemas/005_software_downloads.sql` **once**. It creates its own restricted `software_private` schema. The catalogue can be installed independently of Media, Photography and the shared `private` schema. For a fresh installation of the full Admin app, follow the [numbered installation order](../supabase/schemas/README.md).
 2. Run `supabase/seeds/software_studio_products.sql` to add the eight public Studio products. This optional seed can run again. Matching the stable scene ID preserves edited titles, slugs, covers and prices. The seed creates catalogue metadata only.
@@ -22,6 +22,8 @@ select to_regclass('public.admin_users') as membership,
 ```
 
 If an earlier copy of 005 reported `3F000: schema "private" does not exist`, the error aborted the transaction. If the SQL session still reports an aborted transaction, issue `ROLLBACK;` in that session. After the preflight confirms the software objects are absent, open the updated file and run it in full, then run the seed. If 005 previously succeeded, keep that installation and its existing routines.
+
+If 005 reports `42P06` for `software_private`, check the Studio hostname first. The 3D Names Studio at `studio-supabase.3dnames.co` serves a separate database. Run the preflight above in JoeMore Studio. With both prerequisites present and all five software entries null, run 005. If the catalogue tables and RPC already exist, verify their grants and RLS with the checks below before running the seed. If only some objects exist, preserve them and review the preflight results before continuing.
 
 After both steps, run these read-only checks. A fresh seed yields eight Studio products, zero releases and zero files. RLS should be enabled on all three tables. The browser grants below should be false and the service grant true. Keep `software_private` outside the Data API exposed schemas. If the Data API has a stale schema cache, use its normal schema reload procedure.
 
