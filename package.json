@@ -12,6 +12,7 @@
     "check": "yarn lint && yarn typecheck && yarn test && yarn build",
     "test:smoke": "node scripts/smoke.mjs",
     "test:media-smoke": "node scripts/media-smoke.mjs",
+    "test:software-smoke": "node scripts/software-smoke.mjs",
     "test:photography-smoke": "node scripts/photography-smoke.mjs"
   },
   "license": "UNLICENSED",
@@ -19,6 +20,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1160.0",
     "@aws-sdk/s3-request-presigner": "^3.1160.0",
+    "@smithy/core": "^3.38.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.118.0",
     "exifr": "^7.1.3",

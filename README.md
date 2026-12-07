@@ -189,3 +189,7 @@ Outstanding owner tasks are to configure the repository secrets and `prod` branc
 ## Photography Manager · v0.0.3
 
 Photography is available at `/photography`, with private draft imports, EXIF editing, reusable tags, albums, bulk edits and explicit CDN publication. See [Photography setup](docs/photography-setup.md) for schema 004, private R2 bucket/CORS configuration, first import, original-download rules and the future public-read contract. No public gallery is included.
+
+## Software Downloads
+
+Open `/software` to manage private customer ZIPs and stable releases. Follow the [Software Downloads setup guide](docs/software-downloads-setup.md) for schema 005, the optional Studio seed, private R2 credentials, CORS, and the first upload.

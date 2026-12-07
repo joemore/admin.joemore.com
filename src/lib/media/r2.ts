@@ -22,7 +22,7 @@ export interface R2Operations {
   initiateMultipart(input: ObjectUpload): Promise<string>;
   signPart(key: string, uploadId: string, partNumber: number, size: number): Promise<SignedUpload>;
   listParts(key: string, uploadId: string): Promise<R2Part[]>;
-  completeMultipart(key: string, uploadId: string, parts: R2Part[]): Promise<void>;
+  completeMultipart(key: string, uploadId: string, parts: R2Part[], ifAbsent?: boolean): Promise<void>;
   abortMultipart(key: string, uploadId: string): Promise<void>;
   remove(key: string): Promise<void>;
   readSignature(key: string): Promise<Uint8Array>;
@@ -33,14 +33,18 @@ export function isR2Collision(error: unknown): boolean { return statusCode(error
 function statusCode(error: unknown): number | undefined { return (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode; }
 export const IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
 
-export function createR2Operations(config: MediaConfig, options: { cacheControl?: string } = {}): R2Operations {
-  const client = new S3Client({
+type Connection = Pick<MediaConfig, "accountId" | "accessKeyId" | "secretAccessKey">;
+
+export function createR2Client(config: Connection): S3Client {
+  return new S3Client({
     region: "auto", endpoint: `https://${config.accountId}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
     requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED",
   });
+}
+
+export function createR2Transfer(config: Pick<MediaConfig, "bucket" | "signedUrlSeconds">, client: S3Client, cacheControl: string): Omit<R2Operations, "list"> {
   const object = (key: string) => ({ Bucket: config.bucket, Key: key });
-  const cacheControl = options.cacheControl ?? IMMUTABLE_CACHE_CONTROL;
   const upload = (input: ObjectUpload) => ({ ...object(input.key), ContentType: input.mimeType, ContentDisposition: input.disposition, CacheControl: cacheControl, Metadata: { "asset-id": input.assetId } });
   return {
     async head(key) {
@@ -81,8 +85,8 @@ export function createR2Operations(config: MediaConfig, options: { cacheControl?
       } while (marker);
       return parts;
     },
-    async completeMultipart(key, uploadId, parts) {
-      await client.send(new CompleteMultipartUploadCommand({ ...object(key), UploadId: uploadId, MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })) } }));
+    async completeMultipart(key, uploadId, parts, ifAbsent) {
+      await client.send(new CompleteMultipartUploadCommand({ ...object(key), UploadId: uploadId, IfNoneMatch: ifAbsent ? "*" : undefined, MultipartUpload: { Parts: parts.map((part) => ({ PartNumber: part.partNumber, ETag: part.etag })) } }));
     },
     async abortMultipart(key, uploadId) {
       try { await client.send(new AbortMultipartUploadCommand({ ...object(key), UploadId: uploadId })); }
@@ -94,14 +98,21 @@ export function createR2Operations(config: MediaConfig, options: { cacheControl?
       if (!result.Body) throw new MediaError("R2 could not verify the uploaded content.", 502);
       return result.Body.transformToByteArray();
     },
+    async downloadUrl(key, filename) {
+      return getSignedUrl(client, new GetObjectCommand({ ...object(key), ResponseContentDisposition: contentDisposition(filename, "document") }), { expiresIn: 300 });
+    },
+  };
+}
+
+export function createR2Operations(config: MediaConfig, options: { cacheControl?: string } = {}): R2Operations {
+  const client = createR2Client(config);
+  return {
+    ...createR2Transfer(config, client, options.cacheControl ?? IMMUTABLE_CACHE_CONTROL),
     async list(prefix = "", cursor) {
       if (prefix.length > 1024 || /[\u0000-\u001f\u007f\\]/.test(prefix) || prefix.split("/").some((part) => part === "." || part === "..")) throw new MediaError("Invalid folder prefix.");
       if (cursor && cursor.length > 4096) throw new MediaError("Invalid listing cursor.");
       const result = await client.send(new ListObjectsV2Command({ Bucket: config.bucket, Prefix: prefix, Delimiter: "/", MaxKeys: 50, ContinuationToken: cursor || undefined }));
       return { prefix, prefixes: (result.CommonPrefixes || []).flatMap((entry) => entry.Prefix ? [entry.Prefix] : []), objects: (result.Contents || []).flatMap((entry) => entry.Key ? [{ key: entry.Key, size: entry.Size || 0, lastModified: entry.LastModified?.toISOString() || null, etag: entry.ETag || null, publicUrl: publicUrl(config.publicBaseUrl, entry.Key) }] : []), nextCursor: result.IsTruncated ? result.NextContinuationToken || null : null };
-    },
-    async downloadUrl(key, filename) {
-      return getSignedUrl(client, new GetObjectCommand({ ...object(key), ResponseContentDisposition: contentDisposition(filename, "document") }), { expiresIn: 300 });
     },
   };
 }

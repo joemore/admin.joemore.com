@@ -1,0 +1,30 @@
+export type SoftwareUploadState = "pending" | "completing" | "uploaded" | "verifying" | "verification_failed" | "verified" | "cancelled" | "cleanup";
+
+export type SoftwareFileRow = {
+  id: string;
+  release_id: string;
+  display_filename: string;
+  format: string;
+  variant: string | null;
+  platform: string | null;
+  architecture: string | null;
+  is_primary: boolean;
+  size_bytes: number;
+  object_account_id: string;
+  object_bucket: string;
+  object_key: string;
+  upload_mode: "single" | "multipart";
+  part_size: number | null;
+  upload_id: string | null;
+  upload_state: SoftwareUploadState;
+  upload_expires_at: string;
+  safe_after: string;
+  lease_token: string | null;
+  lease_expires_at: string | null;
+  etag: string | null;
+  expected_sha256: string;
+  sha256: string | null;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+};
