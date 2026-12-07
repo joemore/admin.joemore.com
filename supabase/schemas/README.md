@@ -10,6 +10,7 @@ Nothing here runs automatically. Application startup and `npm test` never apply 
 2. `002_admin_access.sql` — private schema and current-identity helper.
 3. `003_media_assets.sql` — managed-media metadata, protected storage identity, upload lifecycle fields, active-admin RLS, and restricted metadata-edit grants.
 4. `004_photography.sql` — private photography metadata, reusable tags, albums, transactional metadata/bulk assignment and ordering RPCs, and admin-only read policies. Existing v0.0.2 installations need only this new file. Review [Photography setup](../../docs/photography-setup.md) before enabling imports.
+5. `005_software_downloads.sql` adds the Software Downloads catalogue, immutable releases and private file inventory. Install this file once on an existing installation with 001–004. The optional [Studio product seed](../seeds/software_studio_products.sql) runs separately after 005. See [Software Downloads setup](../../docs/software-downloads-setup.md).
 
 For an existing v0.0.1 installation, install only step 3 after review; do not rerun steps 1 and 2. The full R2 credentials, CORS, caching, cleanup, and first-upload procedure is in [Media Library setup](../../docs/media-library-setup.md). No schema file imports or mutates existing R2 objects.
 
@@ -62,3 +63,49 @@ Also manually test real Auth and HTTP behavior with the configured application: 
 After step 4, [photography_security.sql](../tests/photography_security.sql) checks the five tables' RLS and grants, anonymous/non-member/revoked-member denial, browser-write and RPC denial, individual download review, atomic metadata edits and additive bulk assignment, optimistic conflicts, ordered albums and rollback after invalid memberships. It also proves album deletion preserves photographs. Supply two existing test Auth UUIDs and retain the final ROLLBACK. This suite was run successfully against an isolated temporary PostgreSQL cluster with local Supabase-role/Auth stubs; it has not been run against the live Supabase project or its API gateway.
 
 References: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [function security](https://supabase.com/docs/guides/database/functions#security-definer-vs-invoker), and [PostgreSQL privileges](https://www.postgresql.org/docs/current/ddl-priv.html).
+
+
+## Software Downloads
+
+For an existing installation where 001–004 have been applied, run **only** `supabase/schemas/005_software_downloads.sql` using the trusted SQL Editor. Next, run `supabase/seeds/software_studio_products.sql` to add the eight Studio products. A fresh database takes 001 through 005 in the numbered order above, then the optional seed. The seed uses each unique Studio scene ID to preserve edits across reruns. It leaves pricing and releases empty.
+
+Run the following read-only preflight in Studio before applying 005. Look for the existing foundation objects and the three Supabase roles. The five software object names should return NULL on a fresh installation of this feature. Investigate existing names or a missing prerequisite before applying the schema.
+
+```sql
+select to_regclass('public.admin_users') as membership,
+       to_regprocedure('private.is_admin()') as admin_check,
+       to_regclass('public.media_assets') as media,
+       to_regclass('public.photography_items') as photography,
+       to_regrole('anon') as anonymous_role,
+       to_regrole('authenticated') as session_role,
+       to_regrole('service_role') as admin_service;
+select to_regclass('public.software_products') as products,
+       to_regclass('public.software_releases') as releases,
+       to_regclass('public.software_release_files') as files,
+       to_regprocedure('public.software_action(text,jsonb)') as public_rpc,
+       to_regprocedure('private.software_action(text,jsonb)') as private_implementation;
+```
+
+After installation, run these read-only checks. All three tables should have RLS enabled and forced. Anonymous and authenticated roles should have no SELECT privilege. The service role should have SELECT and RPC execution. New catalogues with the optional seed should show eight Studio products, zero releases, zero files and zero current versions.
+
+```sql
+select c.relname, c.relrowsecurity, c.relforcerowsecurity,
+       has_table_privilege('anon', c.oid, 'SELECT') as anon_reads,
+       has_table_privilege('authenticated', c.oid, 'SELECT') as browser_reads,
+       has_table_privilege('service_role', c.oid, 'SELECT') as service_reads
+from pg_class c join pg_namespace n on n.oid=c.relnamespace
+where n.nspname='public' and c.relname in ('software_products','software_releases','software_release_files')
+order by c.relname;
+select role_name, has_function_privilege(role_name, 'public.software_action(text,jsonb)', 'EXECUTE') as can_write
+from unnest(array['anon','authenticated','service_role']) as roles(role_name);
+select (select count(*) from public.software_products where studio_scene_id is not null) as studio_products,
+       (select count(*) from public.software_releases) as releases,
+       (select count(*) from public.software_release_files) as files,
+       (select count(current_stable_release_id) from public.software_products) as current_versions;
+```
+
+The trusted Admin server validates the session, current membership, MFA and mutation origin. Its secret client reads all three tables and calls the service-only `software_action` RPC for writes. The RPC locks each product, release and file in that order. It checks the caller's expected revision, current pointer or upload lease for the relevant action. Adding, verifying or detaching a file advances the draft revision. Removing a draft's primary file makes the earliest remaining attachment primary, preserving its verified bytes. Keep `private` outside the exposed Data API schemas. The public invoker delegates to a service-only function in that private schema.
+
+Future customer entitlements can refer to product UUID → release UUID → file UUID. A customer delivery service can use that chain to select verified release bytes after checking entitlement. Archive and withdrawal retain the data at those identifiers. Only a draft attachment detached by the upload lifecycle can be cleaned up.
+
+Run `python3 -B supabase/tests/software_downloads.py` on a machine with PostgreSQL utilities on PATH. It starts and stops its own socket-only cluster in a temporary directory and installs disposable role/Auth stubs. It exercises the actual schema, seed and RPCs, with simultaneous database sessions for lifecycle races. HTTP identity, deployed credentials and private R2 signatures require the separate app/storage checks.

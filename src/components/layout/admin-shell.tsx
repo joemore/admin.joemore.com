@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
+  Package,
   FileText,
   ImageIcon,
   Layers3,
@@ -91,6 +92,16 @@ function Navigation({
         <Camera size={18} />
         <span>Photography</span>
       </Link>
+      <Link
+        onClick={onNavigate}
+        className={`nav-item ${pathname.startsWith("/software") ? "active" : ""}`}
+        aria-current={pathname.startsWith("/software") ? "page" : undefined}
+        href="/software"
+        title={compact ? "Software Downloads" : undefined}
+      >
+        <Package size={18} />
+        <span>Software Downloads</span>
+      </Link>
       <span className="nav-section-label nav-section-spaced">
         ADMINISTRATION
       </span>
@@ -122,6 +133,7 @@ export function AdminShell({
     ? "Access & security"
     : pathname === "/dashboard/creations" ? "Creations"
     : pathname.startsWith("/photography") ? "Photography"
+    : pathname.startsWith("/software") ? "Software Downloads"
     : pathname === "/dashboard/media" ? "Media library" : "Overview";
   const initial = (admin.email.charAt(0) || "A").toUpperCase();
   return (

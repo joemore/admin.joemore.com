@@ -25,11 +25,15 @@ export function boundedText(value: unknown, label: string, max: number, required
   if (required && !text) throw new MediaError(`${label} is required.`);
   return text || null;
 }
+export function plainFilename(value: unknown): string {
+  const filename = boundedText(value, "Filename", 255, true)!;
+  if (/[\\/\r\n]/.test(filename) || filename === "." || filename === ".." || filename.startsWith(".")) throw new MediaError("Use a plain filename without paths or hidden names.");
+  return filename;
+}
 export function validateUpload(input: unknown, maxFileSize: number): ValidatedUpload {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new MediaError("Provide valid file metadata.");
   const raw = input as Record<string, unknown>;
-  const filename = boundedText(raw.filename, "Filename", 255, true)!;
-  if (/[\\/\r\n]/.test(filename) || filename === "." || filename === ".." || filename.startsWith(".")) throw new MediaError("Use a plain filename without paths or hidden names.");
+  const filename = plainFilename(raw.filename);
   const extension = filename.split(".").pop()?.toLowerCase() ?? "";
   const format = SUPPORTED_FORMATS[extension];
   if (!format) throw new MediaError("This file type is not allowed. HTML, SVG, scripts and executable files are blocked.");

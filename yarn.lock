@@ -1958,6 +1958,7 @@ __metadata:
   dependencies:
     "@aws-sdk/client-s3": "npm:^3.1160.0"
     "@aws-sdk/s3-request-presigner": "npm:^3.1160.0"
+    "@smithy/core": "npm:^3.38.0"
     "@supabase/ssr": "npm:^0.12.7"
     "@supabase/supabase-js": "npm:^2.118.0"
     "@tailwindcss/postcss": "npm:^4.3.3"

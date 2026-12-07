@@ -3,12 +3,12 @@ import { MediaError } from "./types";
 import type { MediaType } from "./types";
 
 /** Authorization is re-evaluated for every endpoint, including read-only requests. */
-export function assertMediaAccess(state: AccessState) {
+export function assertMediaAccess(state: AccessState, section = "the Media Library") {
   if (state.status === "admin") return state.admin;
   if (state.status === "mfa") throw new MediaError("Verify your authenticator to continue.", 403);
-  if (state.status === "signed-out") throw new MediaError("Sign in to use the Media Library.", 401);
+  if (state.status === "signed-out") throw new MediaError(`Sign in to use ${section}.`, 401);
   if (state.status === "denied") throw new MediaError("Active administrator membership is required.", 403);
-  throw new MediaError(state.status === "configuration" ? "Configure Supabase before using the Media Library." : "The authentication service is unavailable. Please try again.", 503);
+  throw new MediaError(state.status === "configuration" ? `Configure Supabase before using ${section}.` : "The authentication service is unavailable. Please try again.", 503);
 }
 
 /** Check the public Host because Admin can run behind a reverse proxy. */
