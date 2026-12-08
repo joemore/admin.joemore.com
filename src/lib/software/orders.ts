@@ -1,22 +1,25 @@
 import "server-only";
 import type { SoftwareContext } from "./api";
-import { orderTotals, type TestOrder, type TestOrderProduct } from "./order-types";
+import { orderTotals, type SoftwareOrder, type TestOrderProduct, type UnfulfilledCheckout } from "./order-types";
+import { checkoutEnvironment, checkoutRpc } from "./checkout-rpc";
 import { MediaError } from "../media/types";
 import { orderGrant, orderTokenKey, sendOrderMail } from "./order-mail";
 import { uuid } from "./validation";
 
 type Result = {
   eligible: TestOrderProduct[];
-  list: TestOrder[];
-  get: TestOrder | null;
-  create: TestOrder;
-  resend: TestOrder;
-  revoke: TestOrder;
+  list: SoftwareOrder[];
+  get: SoftwareOrder | null;
+  create: SoftwareOrder;
+  resend: SoftwareOrder;
+  revoke: SoftwareOrder;
   begin_delivery: boolean;
   finish_delivery: boolean;
 };
 
-async function adminOrder<A extends keyof Result>(ctx: SoftwareContext, action: A, params: Record<string, unknown> = {}) {
+type OrderContext = Pick<SoftwareContext, "db">;
+
+async function adminOrder<A extends keyof Result>(ctx: OrderContext, action: A, params: Record<string, unknown> = {}) {
   const args: { p_action: string; p_data: Record<string, unknown> } = { p_action: action, p_data: params };
   const { data, error } = await ctx.db.rpc("software_test_order_admin", args);
   if (!error) return data as Result[A];
@@ -32,14 +35,18 @@ async function adminOrder<A extends keyof Result>(ctx: SoftwareContext, action: 
 
 export function eligibleProducts(ctx: SoftwareContext) { return adminOrder(ctx, "eligible"); }
 export function listOrders(ctx: SoftwareContext) { return adminOrder(ctx, "list"); }
+export async function unfulfilledOrders(ctx: OrderContext) {
+  if (!process.env.SOFTWARE_STRIPE_BRIDGE_TOKEN) return [];
+  return await checkoutRpc(ctx.db, "unfulfilled", {}) as UnfulfilledCheckout[];
+}
 
-export async function getOrder(ctx: SoftwareContext, orderId: string) {
+export async function getOrder(ctx: OrderContext, orderId: string) {
   const order = await adminOrder(ctx, "get", { order_id: uuid(orderId) });
   if (!order) throw new MediaError("Order not found.", 404);
   return order;
 }
 
-async function deliver(ctx: SoftwareContext, order: TestOrder, key: Buffer) {
+export async function deliverOrder(ctx: OrderContext, order: SoftwareOrder, key: Buffer) {
   const attempt = { order_id: order.id, delivery_id: order.delivery_id };
   const grant = orderGrant(order.delivery_id, key);
   if (await adminOrder(ctx, "begin_delivery", { ...attempt, token_digest: grant.digest })) {
@@ -85,16 +92,24 @@ export async function createOrder(ctx: SoftwareContext, input: Record<string, un
   const order = await adminOrder(ctx, "create", {
     request_id: uuid(input.request_id, "request ID"), recipient, lines, created_by: ctx.admin.userId,
   });
-  return deliver(ctx, order, key);
+  return deliverOrder(ctx, order, key);
 }
 
 export async function manageOrder(ctx: SoftwareContext, orderId: string, input: Record<string, unknown>) {
   const order_id = uuid(orderId);
   if (input.action === "revoke") return adminOrder(ctx, "revoke", { order_id });
+  if (input.action !== "resend" && input.action !== "retry") throw new MediaError("Choose a supported order action.");
+  const current = await getOrder(ctx, order_id);
+  if (current.order_kind?.startsWith("stripe_") && current.order_kind !== "stripe_" + checkoutEnvironment()) {
+    throw new MediaError("Use Admin in this order’s payment environment for email delivery.", 409);
+  }
   if (input.action === "resend") {
     const key = orderTokenKey();
     const order = await adminOrder(ctx, "resend", { order_id, request_id: uuid(input.request_id, "request ID") });
-    return deliver(ctx, order, key);
+    return deliverOrder(ctx, order, key);
   }
-  throw new MediaError("Choose a supported order action.");
+  if (current.order_kind !== "stripe_live" && current.order_kind !== "stripe_test") throw new MediaError("Choose a Stripe order.");
+  const queued = await checkoutRpc(ctx.db, "retry", { order_id, delivery_id: uuid(input.delivery_id) });
+  if (!queued) throw new MediaError("Check the provider acceptance and refresh this delivery before retrying.", 409);
+  return deliverOrder(ctx, current, orderTokenKey());
 }

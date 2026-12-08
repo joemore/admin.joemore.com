@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, createHmac } from "node:crypto";
 import { MediaError } from "../media/types";
-import type { TestOrder } from "./order-types";
+import { orderLabel, type SoftwareOrder } from "./order-types";
 
 export function orderTokenKey() {
   const secret = process.env.SOFTWARE_ORDER_TOKEN_SECRET?.trim() || "";
@@ -34,36 +34,43 @@ function escapeHtml(text: string) {
     .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-function orderMessage(order: TestOrder, link: string) {
-  const subject = `Your JoeMore test order ${order.reference}`;
+function orderMessage(order: SoftwareOrder, link: string) {
+  const simulated = !order.order_kind || order.order_kind === "simulation";
+  const subject = `Your JoeMore ${simulated ? "test order" : order.order_kind === "stripe_test" ? "test payment" : "order"} ${order.reference}`;
+  const heading = orderLabel(order);
+  const instructions = `Use this private link within seven days to download your software and ${simulated ? "sample invoice" : "invoice"}. Sign-in is optional.`;
   const licences = (quantity: number) => `${quantity} project licence${quantity === 1 ? "" : "s"}`;
   const textItems = order.lines.flatMap(line => [`${line.title} · Version ${line.version}`, licences(line.quantity)]);
   // Keep the single-item message identical for provider retries spanning a deployment.
   const htmlItems = order.lines.map(line => `<p style="margin:6px 0 24px"><strong>${escapeHtml(line.title)}</strong><br>
     Version ${escapeHtml(line.version)} · ${licences(line.quantity)}</p>`).join("\n    ");
   const text = [
-    "JoeMore", "", "Your software is ready", "Test order · No charge", "",
+    "JoeMore", "", "Your software is ready", heading, "",
     order.reference, ...textItems,
     "", "View your order", link, "",
-    "Use this private link within seven days to download your software and sample invoice. Sign-in is optional.",
+    instructions,
   ].join("\n");
   const html = `<!doctype html><html lang="en"><body style="margin:0;padding:24px 12px;background:#f4f3ed;color:#181914;font:16px/1.5 Arial,sans-serif">
     <main style="max-width:520px;margin:auto;padding:28px;background:#fff;border:1px solid #deded6;border-radius:12px">
     <strong style="font-size:22px;letter-spacing:-1px">JoeMore</strong>
     <h1 style="margin:26px 0 4px;font-size:28px;line-height:1.15">Your software is ready</h1>
-    <p style="margin:8px 0 24px">Test order · No charge</p>
+    <p style="margin:8px 0 24px">${heading}</p>
     <p style="margin:0;color:#51534a">${escapeHtml(order.reference)}</p>
     ${htmlItems}
     <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#21231d;color:white;text-decoration:none;border-radius:6px;font-weight:bold">View your order</a>
-    <p style="margin:24px 0 0;font-size:14px;color:#51534a">Use this private link within seven days to download your software and sample invoice. Sign-in is optional.</p>
+    <p style="margin:24px 0 0;font-size:14px;color:#51534a">${instructions}</p>
     </main></body></html>`;
   return { subject, text, html };
 }
 
 type DeliveryOutcome = { success: true; provider_id: string } | { success: false; error: string; unknown?: true };
 
-export async function sendOrderMail(order: TestOrder, token: string): Promise<DeliveryOutcome> {
+export async function sendOrderMail(order: SoftwareOrder, token: string): Promise<DeliveryOutcome> {
   const mode = process.env.SOFTWARE_ORDER_MAIL_MODE;
+  if ((order.order_kind === "stripe_test" && mode !== "capture") ||
+      (order.order_kind === "stripe_live" && mode !== "resend")) {
+    return { success: false, error: "Configure the mail transport for this payment environment in Admin." };
+  }
   const from = process.env.MAIL_FROM?.trim() || "Joe More <joe@joemore.com>";
   let endpoint: string;
   let payload: object;

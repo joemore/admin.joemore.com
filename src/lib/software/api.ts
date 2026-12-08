@@ -1,11 +1,8 @@
 import "server-only";
 import { after } from "next/server";
-import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "../supabase/server";
-import { getSupabaseConfig } from "../supabase/config";
 import { getClientAccessState } from "../auth/access";
-import { supabaseFetch } from "../supabase/fetch";
-import type { Database } from "../supabase/database.types";
+import { softwareServiceDb } from "./service-db";
 import { assertMediaAccess, assertMediaOrigin } from "../media/http-policy";
 import { mediaBody, mediaJson } from "../media/http";
 import { MediaError } from "../media/types";
@@ -21,21 +18,7 @@ async function context(request: Request) {
     "Software Downloads",
   );
   if (!["GET", "HEAD"].includes(request.method)) assertMediaOrigin(request);
-  const config = getSupabaseConfig();
-  const secret = process.env.SUPABASE_SECRET_KEY?.trim();
-  if (!config.configured || !secret)
-    throw new MediaError(
-      "Configure Supabase and the server-only SUPABASE_SECRET_KEY before using Software Downloads.",
-      503,
-    );
-  const db = createClient<Database>(config.url, secret, {
-    auth: {
-      autoRefreshToken: false,
-      persistSession: false,
-      detectSessionInUrl: false,
-    },
-    global: { fetch: supabaseFetch },
-  });
+  const db = softwareServiceDb();
   // Storage is optional for catalogue operations.
   return {
     db,

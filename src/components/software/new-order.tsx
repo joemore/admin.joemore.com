@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { MediaRequestError } from "@/components/media/client";
 import { Badge } from "@/components/ui/badge";
-import { orderMoney, orderTotals, type TestOrder, type TestOrderProduct } from "@/lib/software/order-types";
+import { orderMoney, orderTotals, type SoftwareOrder, type TestOrderProduct } from "@/lib/software/order-types";
 import { BackToOrders } from "./orders";
 import { errorText, Problem, save, useCatalogue } from "./shared";
 
@@ -62,7 +62,7 @@ function OrderForm({ catalogue, refresh }: { catalogue: Catalogue; refresh: () =
     setSaving(true);
     setProblem("");
     try {
-      const { order } = await save<{ order: TestOrder }>("/api/software/orders", { recipient, lines, request_id: request.current.id });
+      const { order } = await save<{ order: SoftwareOrder }>("/api/software/orders", { recipient, lines, request_id: request.current.id });
       router.replace(`/software/orders/${order.id}`);
     } catch (reason) {
       setProblem(errorText(reason));

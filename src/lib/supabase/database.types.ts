@@ -1,5 +1,5 @@
 import type { ProductRow, ReleaseRow } from "../software/types";
-import type { TestOrder, TestOrderProduct } from "../software/order-types";
+import type { SoftwareOrder, TestOrderProduct } from "../software/order-types";
 import type { SoftwareFileRow } from "../software/file-types";
 import type { MediaAsset } from "../media/types";
 import type { CreationListResult, CreationRecord, PreviewGrant } from "../creations/types";
@@ -58,9 +58,13 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      software_stripe_order: {
+        Args: { p_action: string; p_data: Record<string, unknown> };
+        Returns: unknown;
+      };
       software_test_order_admin: {
         Args: { p_action: string; p_data: Record<string, unknown> };
-        Returns: TestOrderProduct[] | TestOrder[] | TestOrder | boolean | null;
+        Returns: TestOrderProduct[] | SoftwareOrder[] | SoftwareOrder | boolean | null;
       };
       software_edit_shop_product: { Args: { p_data: Record<string, unknown> }; Returns: ProductRow };
       software_action: { Args: { p_action: string; p_data: Record<string, unknown> }; Returns: ProductRow | ReleaseRow | SoftwareFileRow | null };
