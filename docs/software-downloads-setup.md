@@ -117,3 +117,20 @@ Run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`. Run `py
 After the shop migrations through 007, apply [008_software_test_orders.sql](../supabase/schemas/008_software_test_orders.sql) once in JoeMore Studio. Open **Software Downloads → Orders → Create test order** to send a guest the current priced, verified software release. Each test line pins the product, release and file UUIDs. Order details show delivery, account claim and access status, with actions to resend or revoke.
 
 Use **Local email capture** to inspect a message in Mailpit. For your own inbox, select the Resend transport in Admin's server environment and enter your email in the order form. The complete localhost setup, manual send steps and test results are in the public checkout's `docs/software-shop/guest-orders.md`.
+
+## Install multi-product test orders
+
+Apply [009_software_test_order_lines.sql](../supabase/schemas/009_software_test_order_lines.sql) once in the JoeMore Studio SQL Editor as `postgres` after 008. The migration uses one transaction. It moves the entitlement’s foreign key to the order header and adds permanent IDs and ordering to the existing line snapshots. Each order retains its entitlement, delivery history and guest sessions. The public and Admin RPC names and their one-line fields remain available to running 008 clients.
+
+Check the installed revision without selecting customer records.
+
+```sql
+select to_regprocedure('software_order_private.order_payload(uuid,boolean)') is not null as migration_009_installed,
+  exists (select from information_schema.columns where table_schema='software_order_private'
+          and table_name='test_order_lines' and column_name='line_id') as stable_line_ids,
+  has_function_privilege('anon','public.software_test_order_admin(text,jsonb)','execute') as anonymous_can_manage;
+```
+
+Expect `true, true, false`. The migration requests a PostgREST schema reload. Verify an existing one-line order, then deploy the public site followed by Admin and confirm each running application serves the updated flow. If deployment fails, keep using single-line orders until both sites are current. Keep the installed 009 schema in place.
+
+In **Orders → Create test order**, choose the first product and quantity, then use **Add item** for another product. The form displays each subtotal, totals by currency, and zero charged. One submission creates one order and one email. Quantity counts project licences and each product has one download. **Resend email** rotates the guest link for the whole order. **Revoke test access** stops further downloads for all lines.

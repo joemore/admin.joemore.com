@@ -1,6 +1,6 @@
 import "server-only";
 import type { SoftwareContext } from "./api";
-import type { TestOrder, TestOrderProduct } from "./order-types";
+import { orderTotals, type TestOrder, type TestOrderProduct } from "./order-types";
 import { MediaError } from "../media/types";
 import { orderGrant, orderTokenKey, sendOrderMail } from "./order-mail";
 import { uuid } from "./validation";
@@ -21,7 +21,7 @@ async function adminOrder<A extends keyof Result>(ctx: SoftwareContext, action: 
   const { data, error } = await ctx.db.rpc("software_test_order_admin", args);
   if (!error) return data as Result[A];
   if (["PGRST202", "42P01", "42883"].includes(error.code)) {
-    throw new MediaError("Apply the Task 04 migration (008) and reload the Supabase schema cache.", 503);
+    throw new MediaError("Apply the numbered software order schemas through 009 and reload the Supabase schema cache.", 503);
   }
   if (error.code === "P0002") throw new MediaError("This order or product is unavailable.", 404);
   if (["22023", "23514", "23505", "40001", "55000"].includes(error.code)) {
@@ -49,24 +49,41 @@ async function deliver(ctx: SoftwareContext, order: TestOrder, key: Buffer) {
   return getOrder(ctx, order.id);
 }
 
+function orderLine(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new MediaError("Choose a product.");
+  const input = value as Record<string, unknown>;
+  const { quantity, expected_unit_price_minor: price, expected_currency: currency, expected_version: version } = input;
+  if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1) {
+    throw new MediaError("Enter a positive whole number of project licences.");
+  }
+  if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(quantity * price)) {
+    throw new MediaError("The order total is too large or the price has changed. Check the quantity and price.");
+  }
+  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency) || typeof version !== "string" || !version) {
+    throw new MediaError("Refresh the catalogue and check the release and currency.");
+  }
+  return { product_id: uuid(input.product_id, "product ID").toLowerCase(), quantity,
+    expected_unit_price_minor: price, expected_currency: currency, expected_version: version };
+}
+
 export async function createOrder(ctx: SoftwareContext, input: Record<string, unknown>) {
   const recipient = typeof input.recipient === "string" ? input.recipient.trim() : "";
   if (recipient.length > 254 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(recipient)) {
     throw new MediaError("Enter one recipient email address.");
   }
-  if (typeof input.quantity !== "number" || !Number.isSafeInteger(input.quantity) || input.quantity < 1) {
-    throw new MediaError("Enter a positive whole number of project licences.");
+  const items = Object.hasOwn(input, "lines") ? input.lines : [input];
+  if (!Array.isArray(items) || items.length === 0) throw new MediaError("Choose at least one product.");
+  const lines = items.map(orderLine);
+  if (new Set(lines.map(line => line.product_id)).size !== lines.length) {
+    throw new MediaError("Choose each product once and set its licence quantity.");
   }
-  if (typeof input.expected_unit_price_minor !== "number" || input.expected_unit_price_minor < 0 ||
-      !Number.isSafeInteger(input.expected_unit_price_minor) || !Number.isSafeInteger(input.quantity * input.expected_unit_price_minor)) {
-    throw new MediaError("The order total is too large or the price has changed. Check the quantity and price.");
-  }
+  const totals = orderTotals(lines.map(line => ({
+    currency: line.expected_currency, total_minor: line.quantity * line.expected_unit_price_minor,
+  })));
+  if (totals.some(total => !Number.isSafeInteger(total.total_minor))) throw new MediaError("The order total is too large.");
   const key = orderTokenKey();
   const order = await adminOrder(ctx, "create", {
-    request_id: uuid(input.request_id, "request ID"), product_id: uuid(input.product_id, "product ID"),
-    recipient, quantity: input.quantity, created_by: ctx.admin.userId,
-    expected_currency: input.expected_currency, expected_version: input.expected_version,
-    expected_unit_price_minor: input.expected_unit_price_minor,
+    request_id: uuid(input.request_id, "request ID"), recipient, lines, created_by: ctx.admin.userId,
   });
   return deliver(ctx, order, key);
 }

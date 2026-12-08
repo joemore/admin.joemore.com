@@ -8,6 +8,7 @@ const order = {
   id: randomUUID(), delivery_id: randomUUID(), product_id: randomUUID(), reference: "TEST-EXAMPLE",
   title: "Command <Center>", recipient: "guest@example.invalid", quantity: 1, version: "1.0.0",
 };
+order.lines = [{ title: order.title, version: order.version, quantity: order.quantity }];
 process.env.SOFTWARE_ORDER_TOKEN_SECRET = randomBytes(32).toString("hex");
 process.env.SOFTWARE_ORDER_PUBLIC_ORIGIN = "http://localhost:3000";
 const { token } = orderGrant(order.delivery_id, orderTokenKey());
@@ -38,6 +39,22 @@ test("capture uses the stored recipient, an escaped HTML template and a matching
   process.env.SOFTWARE_ORDER_MAIL_CAPTURE_ORIGIN = "https://example.invalid";
   assert.equal((await sendOrderMail(order, token)).success, false);
   assert.equal(globalThis.fetch.mock.callCount(), 1);
+});
+
+test("a two-line order delivers one message, one guest link and each licence quantity", async t => {
+  process.env.SOFTWARE_ORDER_MAIL_MODE = "capture";
+  process.env.SOFTWARE_ORDER_MAIL_CAPTURE_ORIGIN = "http://127.0.0.1:8025";
+  const capture = t.mock.method(globalThis, "fetch", async (_url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal((body.HTML.match(/href="/g) || []).length, 1);
+    assert.match(body.HTML, /Command &lt;Center&gt;[\s\S]*1 project licence</);
+    assert.match(body.HTML, /Gallery of You[\s\S]*2 project licences</);
+    assert.match(body.Text, /Command <Center> · Version 1.0.0\n1 project licence\nGallery of You · Version 1.0.0\n2 project licences/);
+    return Response.json({ ID: "fixture-message" });
+  });
+  const multi = { ...order, lines: [...order.lines, { title: "Gallery of You", version: "1.0.0", quantity: 2 }] };
+  assert.equal((await sendOrderMail(multi, token)).success, true);
+  assert.equal(capture.mock.callCount(), 1);
 });
 
 test("definite rejection and ambiguous provider acknowledgement are distinguished without logging provider bodies", async t => {
@@ -88,6 +105,9 @@ test("an interrupted acceptance write reuses the same grant and provider key; a 
     expected_unit_price_minor: 2500, expected_version: order.version, expected_currency: "USD" };
   await assert.rejects(createOrder(ctx, { ...input, recipient: "invalid" }), /recipient email/);
   await assert.rejects(createOrder(ctx, { ...input, quantity: Number.MAX_SAFE_INTEGER }), /order total is too large/);
+  await assert.rejects(createOrder(ctx, { ...input, lines: [input, { ...input, quantity: 0 }] }), /positive whole/);
+  await assert.rejects(createOrder(ctx, { ...input, lines: [input, input] }), /each product once/);
+  assert.equal(globalThis.fetch.mock.callCount(), 0);
   await assert.rejects(createOrder(ctx, input), /Order data is unavailable/);
   simulateLostWrite = false;
   assert.equal((await createOrder(ctx, input)).id, order.id);

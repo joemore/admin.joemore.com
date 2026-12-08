@@ -36,10 +36,14 @@ function escapeHtml(text: string) {
 
 function orderMessage(order: TestOrder, link: string) {
   const subject = `Your JoeMore test order ${order.reference}`;
-  const licences = `${order.quantity} project licence${order.quantity === 1 ? "" : "s"}`;
+  const licences = (quantity: number) => `${quantity} project licence${quantity === 1 ? "" : "s"}`;
+  const textItems = order.lines.flatMap(line => [`${line.title} · Version ${line.version}`, licences(line.quantity)]);
+  // Keep the single-item message identical for provider retries spanning a deployment.
+  const htmlItems = order.lines.map(line => `<p style="margin:6px 0 24px"><strong>${escapeHtml(line.title)}</strong><br>
+    Version ${escapeHtml(line.version)} · ${licences(line.quantity)}</p>`).join("\n    ");
   const text = [
     "JoeMore", "", "Your software is ready", "Test order · No charge", "",
-    order.reference, `${order.title} · Version ${order.version}`, licences,
+    order.reference, ...textItems,
     "", "View your order", link, "",
     "Use this private link within seven days to download your software and sample invoice. Sign-in is optional.",
   ].join("\n");
@@ -49,8 +53,7 @@ function orderMessage(order: TestOrder, link: string) {
     <h1 style="margin:26px 0 4px;font-size:28px;line-height:1.15">Your software is ready</h1>
     <p style="margin:8px 0 24px">Test order · No charge</p>
     <p style="margin:0;color:#51534a">${escapeHtml(order.reference)}</p>
-    <p style="margin:6px 0 24px"><strong>${escapeHtml(order.title)}</strong><br>
-    Version ${escapeHtml(order.version)} · ${licences}</p>
+    ${htmlItems}
     <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 20px;background:#21231d;color:white;text-decoration:none;border-radius:6px;font-weight:bold">View your order</a>
     <p style="margin:24px 0 0;font-size:14px;color:#51534a">Use this private link within seven days to download your software and sample invoice. Sign-in is optional.</p>
     </main></body></html>`;

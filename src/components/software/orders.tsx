@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/components/media/client";
-import { orderMoney, type TestOrder } from "@/lib/software/order-types";
+import { orderMoney, orderTotals, type TestOrder } from "@/lib/software/order-types";
 import { BackToLibrary, errorText, Problem, save, useCatalogue } from "./shared";
 
 const deliveryLabels = {
@@ -30,7 +30,7 @@ export function OrderList() {
       {data && data.orders.length > 0 && <ul className="order-list">{data.orders.map(order =>
         <li key={order.id}><Link href={`/software/orders/${order.id}`}>
           <div><strong>{order.reference}</strong><span>{order.recipient}</span></div>
-          <div>{order.title}<span>{formatDate(order.created_at)} · {order.revoked_at ? "Access revoked" : deliveryLabels[order.delivery_status]}</span></div>
+          <div>{order.lines.map(line => line.title).join(", ")}<span>{formatDate(order.created_at)} · {order.revoked_at ? "Access revoked" : deliveryLabels[order.delivery_status]}</span></div>
         </Link></li>)}</ul>}
     </div>
   </section>;
@@ -67,17 +67,25 @@ export function OrderDetails({ id }: { id: string }) {
     {!order && !error && <p role="status">Loading order…</p>}
     {order && <>
       <div className="panel software-form">
-        <div className="software-section-title"><h2>{order.title}</h2></div>
+        <div className="software-section-title"><h2>Order details</h2></div>
         <dl className="order-summary">
           <dt>Recipient</dt><dd>{order.recipient}</dd>
           <dt>Order date</dt><dd>{formatDate(order.created_at)}</dd>
-          <dt>Release</dt><dd>{order.version}</dd>
-          <dt>Software file</dt><dd>{order.filename}</dd>
-          <dt>Licence</dt><dd>{order.licence}</dd>
-          <dt>Quantity</dt><dd>{order.quantity}</dd>
-          <dt>Unit price</dt><dd>{orderMoney(order.unit_price_minor, order.currency)}</dd>
-          <dt>Reference total</dt><dd>{orderMoney(order.total_minor, order.currency)}</dd>
-          <dt>Amount charged</dt><dd>{orderMoney(0, order.currency)}</dd>
+        </dl>
+        {order.lines.map(line => <section className="order-item" key={line.line_id}>
+          <h3>{line.title}</h3>
+          <dl className="order-summary">
+            <dt>Release</dt><dd>{line.version}</dd>
+            <dt>Software file</dt><dd>{line.filename}</dd>
+            <dt>Licence</dt><dd>{line.licence}</dd>
+            <dt>Quantity</dt><dd>{line.quantity}</dd>
+            <dt>Unit price</dt><dd>{orderMoney(line.unit_price_minor, line.currency)}</dd>
+            <dt>Line subtotal</dt><dd>{orderMoney(line.total_minor, line.currency)}</dd>
+          </dl>
+        </section>)}
+        <dl className="order-summary">
+          <dt>Reference total</dt><dd>{orderTotals(order.lines).map(t => orderMoney(t.total_minor, t.currency)).join(" · ")}</dd>
+          <dt>Amount charged</dt><dd>{orderTotals(order.lines).map(t => orderMoney(0, t.currency)).join(" · ")}</dd>
         </dl>
       </div>
       <div className="panel software-form">

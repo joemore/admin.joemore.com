@@ -1,4 +1,4 @@
-"""Exercise schema 008 in a new socket-only PostgreSQL cluster; no external mail or storage."""
+"""Exercise schemas 008 and 009 in a new socket-only PostgreSQL cluster; no external mail or storage."""
 import hashlib
 import json
 import secrets
@@ -9,6 +9,7 @@ from software_downloads import AUTHOR, CUSTOMER, SCHEMAS, disposable_database, f
 from software_shop import BROWSE_MIGRATION, COMMAND, MIGRATION, edit, install_seed, stable
 
 ORDERS = (SCHEMAS / "008_software_test_orders.sql").read_text()
+LINES = (SCHEMAS / "009_software_test_order_lines.sql").read_text()
 BUYER = "test-recipient@example.invalid"
 SESSION = str(uuid4())
 OTHER = str(uuid4())
@@ -123,6 +124,71 @@ def test(db):
     assert not detail(raw) and not detail(reference=second["reference"], cookie=session)
     row = detail(session)
     assert row["amount_charged_minor"] == 0 and row["total_minor"] == 5000 and row["sha256"] == "ab"*32
+    # Migrate a live 008 order with an accepted delivery, an exchanged guest
+    # session and an active account claim. Old flat clients still read and write.
+    assert claim(session)
+    row = detail(session)
+    revoked_008 = admin(db, "create", **(args | {"request_id": str(uuid4())}))
+    admin(db, "revoke", order_id=revoked_008["id"])
+    db.sql(LINES)
+    assert admin(db, "get", order_id=revoked_008["id"])["revoked_at"]
+    admin(db, "resend", order_id=revoked_008["id"], request_id=str(uuid4()), sqlstate="23514")
+    migrated = detail(session)
+    assert {key: migrated[key] for key in row} == row
+    assert exchange(raw, session) and detail(login=identity()) == migrated | {"grant_expires_at": None}
+    assert admin(db, "create", **args)["delivery_id"] == first
+    assert admin(db, "create", **(args | {"request_id": str(uuid4())}))["quantity"] == 2
+    row = migrated
+    gallery = db.sql("select id from public.software_products where studio_scene_id='gallery-of-you'")
+    stable(db, gallery, 450)
+    edit(db, gallery, price_minor=5000, currency="USD")
+    line = dict(product_id=COMMAND, quantity=1, expected_version="1.0.0", expected_unit_price_minor=2500, expected_currency="USD")
+    other = line | {"product_id": gallery, "quantity": 2, "expected_unit_price_minor": 5000}
+    basket = dict(request_id=str(uuid4()), created_by=AUTHOR, recipient=BUYER, lines=[line, other])
+    counts = """select (select count(*) from software_order_private.test_orders),
+      (select count(*) from software_order_private.test_order_lines),(select count(*) from software_order_private.test_deliveries)"""
+    before = db.sql(counts)
+    admin(db, "create", sqlstate="40001", **(basket | {"lines": [line, other | {"expected_version": "9.9.9"}]}))
+    admin(db, "create", sqlstate="23505", **(basket | {"lines": [line, line]}))
+    assert db.sql(counts) == before
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        aa, bb = list(executor.map(lambda _: admin(db, "create", **basket), range(2)))
+    assert aa == bb and len(aa["lines"]) == 2
+    assert [l["product_id"] for l in aa["lines"]] == [COMMAND, gallery]
+    assert [l["quantity"] for l in aa["lines"]] == [1, 2]
+    assert [l["total_minor"] for l in aa["lines"]] == [2500, 10000]
+    assert len({l["line_id"] for l in aa["lines"]}) == len({l["file_id"] for l in aa["lines"]}) == 2
+    assert all(l["amount_charged_minor"] == 0 for l in aa["lines"])
+    assert len([o for o in admin(db, "list") if o["id"] == aa["id"]]) == 1
+    assert all("object_key" not in l for l in aa["lines"])
+    two_grant, two_cookie = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
+    two_ref = aa["reference"]
+    assert admin(db, "begin_delivery", order_id=aa["id"], delivery_id=aa["delivery_id"], token_digest=digest(two_grant))
+    assert admin(db, "finish_delivery", order_id=aa["id"], delivery_id=aa["delivery_id"], success=True, provider_id="two-line-receipt")
+    assert db.sql(f"set role anon; select public.software_exchange_test_order('{two_ref}','{two_grant}','{digest(two_cookie)}')") == "t"
+    both_files = detail(two_cookie, reference=two_ref)["lines"]
+    assert [l["file_id"] for l in both_files] == [l["file_id"] for l in aa["lines"]]
+    assert all("object_key" in l and "sha256" in l for l in both_files)
+    assert not detail(session, reference=two_ref) and not detail(two_cookie, reference=ref)
+    assert db.sql(identity() + f"select public.software_claim_test_order('{two_ref}','{two_cookie}')") == "t"
+    claimed_orders = json.loads(db.sql(identity() + "select public.software_my_test_orders()"))
+    two_owned = next(order for order in claimed_orders if order["reference"] == two_ref)
+    assert len(two_owned["lines"]) == 2 and "object_key" not in json.dumps(two_owned)
+    settled = admin(db, "get", order_id=aa["id"])
+    assert not admin(db, "begin_delivery", order_id=aa["id"], delivery_id=aa["delivery_id"], token_digest=digest(two_grant))
+    admin(db, "create", sqlstate="23505", **(basket | {"lines": [line]}))
+    admin(db, "create", sqlstate="23505", **(basket | {"lines": [line, other | {"quantity": 1}]}))
+    for role in ("anon", "authenticated", "service_role"):
+        db.sql(f"set role {role}; select software_order_private.order_payload('{aa['id']}',true)", "42501")
+        db.sql(f"set role {role}; select software_order_private.create_order('{{}}')", "42501")
+    edit(db, gallery, currency="JPY")
+    mixed = admin(db, "create", **(basket | {"request_id": str(uuid4()), "lines":[line, other | {"expected_currency":"JPY"}]}))
+    assert [l["currency"] for l in mixed["lines"]] == ["USD", "JPY"]
+    assert admin(db, "create", **basket) == settled
+    admin(db, "revoke", order_id=aa["id"])
+    assert not detail(two_cookie, reference=two_ref) and not detail(None, reference=two_ref, login=identity())
+    print("PASS two distinct pinned files share one delivered email grant; cross-order denial, verified claim and entire-order revocation")
+    print("PASS live 008 session, link, claim and flat order read/write after 009; atomic multi-line snapshots, ordered files, mixed currencies and complete-request deduplication")
     edit(db, COMMAND, price_minor=9500)
     newer = release(db, COMMAND, "2.0.0", "stable")
     verify(db, file(db, newer, name="new-release.zip"))
