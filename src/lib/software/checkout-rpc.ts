@@ -4,7 +4,7 @@ import type { softwareServiceDb } from "./service-db";
 import { getSupabaseConfig } from "../supabase/config";
 
 export type OrderDatabase = ReturnType<typeof softwareServiceDb>;
-export type CheckoutOperation = "reserve" | "bind" | "status" | "event";
+export type CheckoutOperation = "reserve" | "bind" | "status" | "event" | "sale_alert";
 
 export function checkoutEnvironment() {
   const mode = process.env.SOFTWARE_STRIPE_MODE;
@@ -29,5 +29,5 @@ export async function checkoutRpc(db: OrderDatabase, action: CheckoutOperation |
   if (["22023", "22P02", "23514", "23505", "40001", "55000"].includes(code)) {
     throw new MediaError("The checkout details changed. Review the current order and try again.", 409);
   }
-  throw new MediaError("Checkout storage is unavailable. Verify the connection and software schema 010.", 503);
+  throw new MediaError("Checkout storage is unavailable. Verify the connection and the installed software schemas.", 503);
 }

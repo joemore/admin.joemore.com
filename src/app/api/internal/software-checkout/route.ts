@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   }
   try {
     const { action, data } = await mediaBody(request, 128 * 1024);
-    if ((action !== "reserve" && action !== "bind" && action !== "status" && action !== "event") ||
+    if ((action !== "reserve" && action !== "bind" && action !== "status" && action !== "event" && action !== "sale_alert") ||
         !data || typeof data !== "object" || Array.isArray(data)) return mediaJson({ error: "Invalid checkout operation." }, 400);
     const mode = checkoutEnvironment();
     if (!mode || !("mode" in data) || data.mode !== mode) return mediaJson({ error: "Checkout environment mismatch." }, 503);

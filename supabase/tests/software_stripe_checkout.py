@@ -1,4 +1,4 @@
-"""Test migration 010 and its concurrency guarantees on a fresh socket-only PostgreSQL cluster."""
+"""Test Stripe checkout and sale alert migrations on a fresh socket-only PostgreSQL cluster."""
 import json
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
@@ -44,6 +44,75 @@ def check_activity_filter(db, live, sandbox, simulation):
     assert {o["reference"] for o in admin(db, "list")} == {live,sandbox,simulation}
     assert len(call(db, "unfulfilled", {})) == 100
     print("PASS Live, Test activity, All, historical simulation, older live unpaid rows beyond 100 sandbox attempts, legacy callers")
+
+
+def check_sale_alerts(db, live_order, binding, event, lines):
+    db.sql((SCHEMAS / "012_software_sale_alerts.sql").read_text())
+    verify = SCHEMAS.parent / "tests/verify_012_software_sale_alerts.sql"
+    assert db.sql(verify.read_text()).split("|") == ["t"] * 5
+    done = {"state": "done"}
+
+    def alert(order, operation="claim", claim=None, **changes):
+        payload = dict(mode=order["mode"], order_id=order["order_id"], session_id=order["session_id"],
+                       claim_id=claim or str(uuid4()), operation=operation)
+        return call(db, "sale_alert", payload | changes)
+
+    def create_checkout(mode):
+        attempt_id = str(uuid4())
+        reserved = call(db, "reserve", dict(mode=mode, attempt_id=attempt_id, lines=lines))
+        order = call(db, "bind", binding | dict(mode=mode, order_id=reserved["order_id"],
+                                               session_id=f"cs_{mode}_{uuid4().hex}"))
+        payment = event | dict(mode=mode, attempt_id=attempt_id, order_id=order["order_id"],
+                               session_id=order["session_id"], amount_total=order["amount_total"],
+                               event_id="evt_" + uuid4().hex, payment_intent="pi_" + uuid4().hex)
+        return order, payment
+
+    assert alert(live_order) == done  # Already paid before 012.
+    relation = "software_order_private.sale_alerts"
+    assert db.sql(f"select count(*) from {relation}") == "0"
+    sandbox, sandbox_event = create_checkout("test")
+    call(db, "event", sandbox_event)
+    order, payment = create_checkout("live")
+    call(db, "event", payment | dict(event_id="evt_alert_unpaid", payment_status="unpaid"))
+    assert db.sql(f"select count(*) from {relation}") == "0"
+    call(db, "event", payment)
+    call(db, "event", payment | dict(event_id="evt_alert_duplicate"))
+    assert db.sql(f"select count(*) from {relation}") == "1"
+
+    payload = dict(mode="live", order_id=order["order_id"], session_id=order["session_id"],
+                   operation="claim", claim_id=str(uuid4()))
+    call(db, "sale_alert", payload | dict(mode="test"), "22023")
+    call(db, "sale_alert", payload | dict(session_id=sandbox["session_id"]), "40001")
+    call(db, "sale_alert", payload | dict(claim_id=None), "22023")
+    call(db, "sale_alert", payload | dict(operation="bad"), "22023")
+    owners = [str(uuid4()) for _ in range(3)]
+    with ThreadPoolExecutor(max_workers=len(owners)) as pool:
+        results = list(pool.map(lambda owner: alert(order, claim=owner), owners))
+    claimed = {"state": "claimed", "itemCount": sum(line["quantity"] for line in lines)}
+    assert results.count(claimed) == 1 and results.count({"state": "busy"}) == 2
+    owner = owners[results.index(claimed)]
+    assert alert(order, claim=owner) == claimed
+    for operation in ("sent", "retry", "unknown"):
+        assert alert(order, operation) == done  # A competing sender cannot finalize this claim.
+        assert alert(order) == {"state": "busy"}
+    assert alert(order, "retry", owner) == done
+    next_owner = str(uuid4())
+    assert alert(order, claim=next_owner) == claimed
+    assert alert(order, "retry", owner) == done and alert(order) == {"state": "busy"}
+    assert alert(order, "sent", next_owner) == done and alert(order) == done
+
+    for outcome in ("unknown", "abandoned"):
+        order, payment = create_checkout("live")
+        call(db, "event", payment)
+        assert alert(order, claim=owner) == claimed
+        if outcome == "unknown":
+            assert alert(order, "unknown", owner) == done
+        else:
+            db.sql(f"update {relation} set claimed_at=now()-interval '3 minutes' where order_id='{order['order_id']}'")
+        assert alert(order) == done
+        assert alert(order, "retry", owner) == done and alert(order) == done
+        assert db.sql(f"select state from {relation} where order_id='{order['order_id']}'") == "unknown"
+    print("PASS live sale alert eligibility, quantity, concurrency, retries, stale claims and grants")
 
 
 def exercise(db):
@@ -184,6 +253,7 @@ def exercise(db):
     assert details["order_kind"]=="stripe_live" and details["amount_charged_minor"]==details["transaction_minor"]==5000
     print("PASS isolated SQL fixture accounting for live mode (no Stripe API operation)")
     check_activity_filter(db, details["reference"], paid["reference"], migrated["reference"])
+    check_sale_alerts(db, live_bind, binding, event, [command | {"expected_unit_price_minor":9999}, second])
 
 
 if __name__ == "__main__":
