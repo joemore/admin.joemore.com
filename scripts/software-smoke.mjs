@@ -7,6 +7,9 @@ const product = `/products/${id}`,
   release = `/releases/${id}`,
   file = `/files/${id}`;
 const routes = [
+  ["GET", "/price-tiers"],
+  ["GET", "/price-tiers/migration"],
+  ["POST", "/price-tiers"],
   ["GET", "/orders"],
   ["GET", "/orders/products"],
   ["POST", "/orders"],
@@ -48,7 +51,7 @@ for (const [method, path] of routes) {
     /private.*no-store/,
   );
 }
-const pages = ["/software", "/software/new", `/software/${id}`, "/software/orders", "/software/orders/new", `/software/orders/${id}`];
+const pages = ["/software", "/software/price-tiers", "/software/new", `/software/${id}`, "/software/orders", "/software/orders/new", `/software/orders/${id}`];
 for (const path of pages) {
   const response = await fetch(new URL(path, base), {
     redirect: "manual",

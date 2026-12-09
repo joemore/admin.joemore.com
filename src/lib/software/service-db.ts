@@ -11,7 +11,11 @@ export function softwareServiceDb() {
   if (!config.configured || !secret) {
     throw new MediaError("Configure Supabase and the server-only SUPABASE_SECRET_KEY before using Software Downloads.", 503);
   }
-  return createClient<Database>(config.url, secret, {
+  return createSoftwareServiceDb(config.url, secret);
+}
+
+export function createSoftwareServiceDb(url: string, secret: string) {
+  return createClient<Database>(url, secret, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
     global: { fetch: supabaseFetch },
   });

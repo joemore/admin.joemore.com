@@ -133,6 +133,7 @@ export function AdminShell({
     ? "Access & security"
     : pathname === "/dashboard/creations" ? "Creations"
     : pathname.startsWith("/photography") ? "Photography"
+    : pathname === "/software/price-tiers" ? "Price tiers"
     : pathname.startsWith("/software") ? "Software Downloads"
     : pathname === "/dashboard/media" ? "Media library" : "Overview";
   const initial = (admin.email.charAt(0) || "A").toUpperCase();

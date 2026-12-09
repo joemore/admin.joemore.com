@@ -11,6 +11,7 @@ import {
   Layers3,
   LockKeyhole,
   ShieldCheck,
+  Tags,
   Sparkles,
   Terminal,
   Waypoints,
@@ -161,6 +162,15 @@ export default async function DashboardPage() {
               </p>
               <Link href="/dashboard/media" className="module-footer text-link">
                 <span>Open media library</span>
+                <ArrowRight size={14} />
+              </Link>
+            </Panel>
+            <Panel className="module-card">
+              <span className="module-icon"><Tags size={22} strokeWidth={1.5} /></span>
+              <h3>Software Downloads</h3>
+              <p>Manage GBP price tiers and review fixed prices in other currencies.</p>
+              <Link href="/software/price-tiers" className="module-footer text-link">
+                <span>Price tiers</span>
                 <ArrowRight size={14} />
               </Link>
             </Panel>

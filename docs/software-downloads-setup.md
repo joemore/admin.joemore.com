@@ -2,6 +2,24 @@
 
 The Admin library lives at `/software`. A product can have multiple releases, and each release can have several private downloads. Publishing makes a release available inside Admin. Selecting its current stable version is a separate action.
 
+## Local price-tier review
+
+Open **Price tiers** from the Admin dashboard or Software Downloads. The one-time [price-tier SQL](../supabase/schemas/013_software_price_tiers.sql) seeds the ten GBP tiers and creates the tables for optional regional prices and dated ECB observations.
+
+When Admin uses a shared sign-in project, point only the pricing tool at an isolated local Supabase project. In Admin’s untracked `.env.development.local`, set `PRICE_TIER_REVIEW_URL` to its `http://127.0.0.1:<port>` API origin and `PRICE_TIER_REVIEW_SERVICE_KEY` to that local project’s server-only key. Start Admin with `npm run dev -- --port 3001` and open `/software/price-tiers`. The ordinary Admin session and membership checks apply to every pricing request.
+
+On a populated 013 database, apply [014_software_price_history.sql](../supabase/schemas/014_software_price_history.sql) once. Its opening entries record each GBP and saved regional amount observed during the upgrade, including archived tiers. Changes before that point are unknown. Each subsequent manual price decision carries an immutable UUID and the verified Admin user's ID. The **History** tab in the tier editor lists those decisions alongside tier activity and currency availability changes.
+
+GBP is the permanent reference. Use the currency controls to show or hide planning currencies such as CNY. Saved amounts, FX baselines and history survive hiding a currency. JPY stores whole yen. The other initial currencies use two decimal places.
+
+Run `python3 -B supabase/tests/software_price_history.py` to verify a populated 013 upgrade, atomic writes, history and access controls in a disposable database. Run `npm test` for decimal parsing, FX and margin calculations.
+
+### Future order-line attribution
+
+When product assignment is implemented, the server should resolve the assigned tier and currency inside the existing reservation transaction in `software_order_private.stripe_reserve`. Lock the tier using the same locking order as the pricing writer. Select the latest monetary history event for that tier and currency by descending `sequence`. A clear event or absent amount makes the price unavailable. Check the selected event’s `new_amount_minor` against the current price and validate the customer’s quoted amount, currency and price-version ID.
+
+Store the tier UUID and immutable `software_price_history.id` on each reserved line in `stripe_attempts.lines` alongside its unit amount, currency and quantity. Carry those same identifiers and the reserved monetary snapshot into the paid order line on payment confirmation. Idempotent retries must reuse the reservation. An intervening price edit, currency change or archive must leave an existing reservation attributable to its original version. Retain both identifiers as nullable for earlier orders and continue to render their invoices from the recorded amounts. A matching price or timestamp cannot establish a historical assignment.
+
 ## Install the catalogue
 
 For production, open [JoeMore Supabase Studio](https://studio-supabase.joemore.com), choose **SQL Editor**, and use the `postgres` role. Check that the address bar shows `studio-supabase.joemore.com`. This is the Studio for the Admin API at `api-supabase.joemore.com`. On an existing Admin installation, run these files in order.

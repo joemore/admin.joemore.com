@@ -1,6 +1,7 @@
 import type { ProductRow, ReleaseRow } from "../software/types";
 import type { OrderActivity, OrderFilter, SoftwareOrder, TestOrderProduct } from "../software/order-types";
 import type { SoftwareFileRow } from "../software/file-types";
+import type { AmountRow, CurrencyRow, FxRow, PriceHistoryRow, TierRow } from "../software/price-tier-types";
 import type { MediaAsset } from "../media/types";
 import type { CreationListResult, CreationRecord, PreviewGrant } from "../creations/types";
 import type { PhotographyAlbum, PhotographyAlbumItem, PhotographyItem, PhotographyItemTag, PhotographyTag } from "../photography/types";
@@ -19,6 +20,29 @@ export type AdminMembership = {
 export type Database = {
   public: {
     Tables: {
+      software_price_currencies: { Row: CurrencyRow; Insert: never; Update: never; Relationships: [] };
+      software_price_history: { Row: PriceHistoryRow; Insert: never; Update: never; Relationships: [] };
+      software_price_tiers: {
+        Row: TierRow;
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
+      software_price_tier_amounts: {
+        Row: AmountRow;
+        Insert: never;
+        Update: never;
+        Relationships: [
+          { foreignKeyName: "software_price_tier_amounts_tier_id_fkey"; columns: ["tier_id"]; isOneToOne: false; referencedRelation: "software_price_tiers"; referencedColumns: ["id"] },
+          { foreignKeyName: "software_price_tier_amounts_currency_reviewed_rate_on_fkey"; columns: ["currency", "reviewed_rate_on"]; isOneToOne: false; referencedRelation: "software_price_fx_rates"; referencedColumns: ["currency", "observed_on"] }
+        ];
+      };
+      software_price_fx_rates: {
+        Row: FxRow;
+        Insert: Omit<FxRow, "fetched_at">;
+        Update: never;
+        Relationships: [];
+      };
       software_products: { Row: ProductRow; Insert: never; Update: never; Relationships: [
         { foreignKeyName: "software_products_current_stable_fkey"; columns: ["id", "current_stable_release_id"]; isOneToOne: false; referencedRelation: "software_releases"; referencedColumns: ["product_id", "id"] }
       ] };
@@ -58,6 +82,7 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      software_price_write: { Args: { p_actor: string; p_action: string; p_data: Record<string, unknown> }; Returns: string | null };
       software_order_activity: {
         Args: { p_filter: OrderFilter };
         Returns: OrderActivity;
