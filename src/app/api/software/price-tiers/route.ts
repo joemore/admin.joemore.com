@@ -1,12 +1,14 @@
 import { MediaError } from "@/lib/media/types";
 import { body, json, softwareRoute } from "@/lib/software/api";
 import { priceTierReviewDb } from "@/lib/software/price-tier-review-db";
-import { mutatePriceTier, priceTierHistory, priceTierRateHistory, priceTierSnapshot, refreshPriceTierRates } from "@/lib/software/price-tiers";
+import { mutatePriceTier, priceTierHistory, priceTierRateHistory, priceTierSnapshot, productTierOptions, refreshPriceTierRates } from "@/lib/software/price-tiers";
 
 export function GET(request: Request) {
   return softwareRoute(request, async (ctx) => {
-    const db = priceTierReviewDb(ctx.db);
     const options = new URL(request.url).searchParams;
+    // Product assignments must come from the catalogue database, even during an isolated tier review.
+    if (options.get("product_options") === "1") return json(await productTierOptions(ctx.db));
+    const db = priceTierReviewDb(ctx.db);
     if (options.get("observations") === "1") {
       return json(await priceTierRateHistory(db, options.get("currency"), options.get("before")));
     }

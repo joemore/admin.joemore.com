@@ -5,7 +5,7 @@ import type { Database } from "../supabase/database.types";
 import type { FxObservation } from "./price-tier-domain";
 import { disabledPriceCurrency, priceConflict, priceWriteInput, registeredCurrency, reviewDate } from "./price-tier-input";
 import { createFxRefresher } from "./price-tier-fx";
-import type { FxRow, PriceCurrencyDefinition, PriceHistoryEvent, PriceTier, PriceTierSnapshot } from "./price-tier-types";
+import type { FxRow, PriceCurrencyDefinition, PriceHistoryEvent, PriceTier, PriceTierSnapshot, ProductTierOptions } from "./price-tier-types";
 import { uuid } from "./validation";
 
 type Client = SupabaseClient<Database>;
@@ -48,13 +48,14 @@ async function latestRates(db: Client, quotes: string[]): Promise<FxRow[]> {
   return rows.filter((row) => row !== null);
 }
 
-async function listTiers(db: Client): Promise<PriceTier[]> {
+async function listTiers(db: Client, activeOnly = false): Promise<PriceTier[]> {
   const tiers: PriceTier[] = [];
   let lastId: string | undefined;
   for (;;) {
     let query = db.from("software_price_tiers").select(
       "id,label,gbp_minor,archived,revision,amounts:software_price_tier_amounts(currency,amount_minor,revision,updated_at,reviewed_rate_on,reviewed:software_price_fx_rates(units_per_gbp))",
     ).order("id").limit(200);
+    if (activeOnly) query = query.eq("archived", false);
     if (lastId) query = query.gt("id", lastId);
     const { data, error } = await query;
     if (error) databaseError(error);
@@ -71,6 +72,16 @@ async function listTiers(db: Client): Promise<PriceTier[]> {
     if (data.length < 200) break;
   }
   return tiers.sort((a, b) => a.gbp_minor - b.gbp_minor || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+}
+
+export async function productTierOptions(db: Client): Promise<ProductTierOptions> {
+  const [tiers, currencies] = await Promise.all([listTiers(db, true), currencyRegistry(db)]);
+  return {
+    tiers: tiers.map(({ id, label, gbp_minor, amounts }) => ({
+      id, label, gbp_minor, amounts: amounts.map(({ currency, amount_minor }) => ({ currency, amount_minor })),
+    })),
+    currencies: currencies.filter(row => row.enabled),
+  };
 }
 
 export async function priceTierSnapshot(db: Client): Promise<PriceTierSnapshot> {

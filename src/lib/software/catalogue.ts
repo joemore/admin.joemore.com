@@ -122,8 +122,8 @@ export async function mutateCatalogue(
   action: string,
   params: Record<string, unknown>,
 ) {
-  const { data, error } = action === "edit_product"
-    ? await db.rpc("software_edit_shop_product", { p_data: params })
+  const { data, error } = action === "create_product" || action === "edit_product"
+    ? await db.rpc("software_save_tier_product", { p_action: action, p_data: params })
     : await db.rpc("software_action", { p_action: action, p_data: params });
   if (error) softwareDatabaseError(error);
   if (!data)

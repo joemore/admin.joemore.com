@@ -44,6 +44,7 @@ export type Database = {
         Relationships: [];
       };
       software_products: { Row: ProductRow; Insert: never; Update: never; Relationships: [
+        { foreignKeyName: "software_products_price_tier_id_fkey"; columns: ["price_tier_id"]; isOneToOne: false; referencedRelation: "software_price_tiers"; referencedColumns: ["id"] },
         { foreignKeyName: "software_products_current_stable_fkey"; columns: ["id", "current_stable_release_id"]; isOneToOne: false; referencedRelation: "software_releases"; referencedColumns: ["product_id", "id"] }
       ] };
       software_releases: { Row: ReleaseRow; Insert: never; Update: never; Relationships: [
@@ -95,6 +96,7 @@ export type Database = {
         Args: { p_action: string; p_data: Record<string, unknown> };
         Returns: TestOrderProduct[] | SoftwareOrder[] | SoftwareOrder | boolean | null;
       };
+      software_save_tier_product: { Args: { p_action: string; p_data: Record<string, unknown> }; Returns: ProductRow };
       software_edit_shop_product: { Args: { p_data: Record<string, unknown> }; Returns: ProductRow };
       software_action: { Args: { p_action: string; p_data: Record<string, unknown> }; Returns: ProductRow | ReleaseRow | SoftwareFileRow | null };
       s2v__admin_creations: {

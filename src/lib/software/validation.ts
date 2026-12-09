@@ -9,8 +9,7 @@ const productFields = [
   "studio_scene_id",
   "studio_url",
   "demo_url",
-  "price_minor",
-  "currency",
+  "price_tier_id",
   "internal_notes",
   "archived",
 ] as const;
@@ -54,10 +53,10 @@ function pick(body: Record<string, unknown>, fields: readonly string[]) {
 }
 export function productInput(body: Record<string, unknown>) {
   const values = pick(body, productFields);
+  values.price_tier_id = uuid(values.price_tier_id, "price tier");
   for (const field of productFields) {
     if (
       field !== "archived" &&
-      field !== "price_minor" &&
       values[field] != null &&
       typeof values[field] !== "string"
     )
@@ -86,13 +85,6 @@ export function productInput(body: Record<string, unknown>) {
       );
     }
   }
-  if (
-    values.price_minor != null &&
-    (typeof values.price_minor !== "number" ||
-      !Number.isSafeInteger(values.price_minor) ||
-      values.price_minor < 0)
-  )
-    throw new MediaError("Enter a valid non-negative price.");
   if (values.archived !== undefined && typeof values.archived !== "boolean")
     throw new MediaError("Invalid archive setting.");
   return values;
@@ -137,6 +129,10 @@ export function softwareDatabaseError(error: {
   message?: string;
 }): never {
   const code = error.code || "";
+  if (code === "PGRST202" && error.message?.includes("software_save_tier_product"))
+    throw new MediaError("Install supabase/schemas/015_software_product_price_tiers.sql and reload the Supabase Data API schema cache.", 503, "schema_required");
+  if (code === "22023" && error.message === "Select an active software price tier")
+    throw new MediaError("This price tier is unavailable. Reload and choose an active tier.", 409, "conflict");
   if (code === "PGRST202" && error.message?.includes("software_edit_shop_product"))
     throw new MediaError("Install supabase/schemas/006_software_shop.sql and reload the Supabase Data API schema cache.", 503, "schema_required");
   if (

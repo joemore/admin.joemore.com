@@ -22,6 +22,7 @@ Nothing here runs automatically. Application startup and `npm test` never apply 
 
 13. [013_software_price_tiers.sql](013_software_price_tiers.sql) provides the standalone schema and ten GBP prices for the [local price-tier review](../../docs/software-downloads-setup.md#local-price-tier-review). Apply it once in the isolated review database.
 14. [014_software_price_history.sql](014_software_price_history.sql) upgrades a populated 013 pricing database. It registers the planning currencies, imports opening price versions and installs the atomic Admin write function. The [upgrade verifier](../tests/software_price_history.py) exercises the migration on disposable data.
+15. [015_software_product_price_tiers.sql](015_software_product_price_tiers.sql) connects products and new order lines to the catalogue database’s active tiers and price history. Run it once in that database after 014 and approval of Tier 8 at £19.99 and US$25.99. It assigns Command Center and Gallery of You. The [disposable database rehearsal](../tests/software_product_price_tiers.py) checks reservations, tier edits and historical receipts.
 
 For an existing v0.0.1 installation, install only step 3 after review; do not rerun steps 1 and 2. The full R2 credentials, CORS, caching, cleanup, and first-upload procedure is in [Media Library setup](../../docs/media-library-setup.md). No schema file imports or mutates existing R2 objects.
 

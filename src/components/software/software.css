@@ -106,3 +106,11 @@
 @media (max-width: 360px) {
   .software-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.software-tier-field { position: relative; min-width: 0; }
+.software-tier-prices-button { cursor: pointer; }
+.software-tier-popover { position: absolute; z-index: 5; inset-inline-start: 0; top: 100%; min-width: min(100%, 175px); padding: 12px 15px; border: 1px solid var(--border-strong); border-radius: 7px; background: var(--surface); color: var(--foreground); box-shadow: 0 8px 22px #0002; font-size: 12px; }
+.software-tier-popover dl { display: grid; gap: 4px; margin-top: 7px; }
+.software-tier-popover dl > div { display: flex; justify-content: space-between; gap: 20px; }
+.software-tier-popover dt { color: var(--muted); }
+.software-tier-popover dd { font-variant-numeric: tabular-nums; }

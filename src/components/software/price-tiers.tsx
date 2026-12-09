@@ -23,7 +23,7 @@ function navigateMatrix(event: KeyboardEvent<HTMLTableElement>) {
   nextRow?.cells[cell.cellIndex + step[1]]?.querySelector("button")?.focus();
 }
 
-export function PriceTiers() {
+export function PriceTiers({ isolatedReview }: { isolatedReview: boolean }) {
   const [snapshot, setSnapshot] = useState<PriceTierSnapshot | null>(null);
   const [archived, setArchived] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -108,6 +108,7 @@ export function PriceTiers() {
     .sort((a, b) => a.gbp_minor - b.gbp_minor || a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
   return <section className="software-page price-tier-page">
     <BackToLibrary />
+    {isolatedReview && <p className="media-notice">You’re editing a separate local pricing preview. Product assignments and shop prices use the catalogue database.</p>}
     <div className="page-heading">
       <div><h1>Price tiers</h1><p>Set fixed prices in each currency using GBP as the reference.</p></div>
       <button type="button" className="button button-primary" ref={newButton} disabled={!available}

@@ -16,6 +16,7 @@ export type ProductRow = {
   studio_scene_id: string | null;
   studio_url: string | null;
   demo_url: string | null;
+  price_tier_id: string | null;
   price_minor: number | null;
   currency: string | null;
   internal_notes: string | null;

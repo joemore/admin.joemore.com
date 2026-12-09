@@ -47,5 +47,9 @@ export type AmountRow = {
 
 export type TierAmount = Omit<AmountRow, "tier_id"> & { reviewed_units_per_gbp: number | null };
 export type PriceTier = Omit<TierRow, "updated_at"> & { amounts: TierAmount[] };
+export type ProductTierOption = Pick<TierRow, "id" | "label" | "gbp_minor"> & {
+  amounts: Pick<AmountRow, "currency" | "amount_minor">[];
+};
+export type ProductTierOptions = { tiers: ProductTierOption[]; currencies: PriceCurrencyDefinition[] };
 export type PriceTierSnapshot = { tiers: PriceTier[]; rates: FxObservation[]; currencies: PriceCurrencyDefinition[] };
 export type FxRow = FxObservation & { fetched_at: string };
