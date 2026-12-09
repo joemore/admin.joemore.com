@@ -14,6 +14,38 @@ def call(db, action, data, error=None):
     return json.loads(result) if result else None
 
 
+def activity(db, view):
+    return json.loads(db.sql(f"set role service_role; select public.software_order_activity('{view}')"))
+
+
+def check_activity_filter(db, live, sandbox, simulation):
+    # Deliberately interleave both payment statuses and modes.
+    db.sql("""
+      insert into software_order_private.stripe_attempts
+        (attempt_id,reference,mode,status,quote,lines,currency,amount_total,created_at)
+      select gen_random_uuid(),'fixture-' || m || '-' || s,m,s,'[]','[]','USD',2500,now()-interval '2 days'
+      from unnest(array['test','live']) m cross join unnest(array['pending','expired']) s
+    """)
+    for view, references, modes in [
+        ("live", {live}, {"live"}), ("test", {sandbox,simulation}, {"test"}), ("all", {live,sandbox,simulation}, {"live","test"})
+    ]:
+        result = activity(db, view)
+        assert {o["reference"] for o in result["orders"]} == references
+        assert {(a["mode"],a["status"]) for a in result["checkouts"]} == {
+            (mode,status) for mode in modes for status in ("pending","expired")}
+    db.sql("""
+      insert into software_order_private.stripe_attempts(attempt_id,mode,quote,lines,currency,amount_total)
+      select gen_random_uuid(),'test','[]','[]','USD',2500 from generate_series(1,101)
+    """)
+    assert len(activity(db, "all")["checkouts"]) == 100
+    assert {a["reference"] for a in activity(db, "live")["checkouts"]} == {"fixture-live-pending","fixture-live-expired"}
+    assert activity(db, "invalid") == activity(db, "live")
+    # Both unfiltered functions still serve the already deployed Admin after 011.
+    assert {o["reference"] for o in admin(db, "list")} == {live,sandbox,simulation}
+    assert len(call(db, "unfulfilled", {})) == 100
+    print("PASS Live, Test activity, All, historical simulation, older live unpaid rows beyond 100 sandbox attempts, legacy callers")
+
+
 def exercise(db):
     install_seed(db)
     stable(db, COMMAND, 400)
@@ -40,6 +72,13 @@ def exercise(db):
         db.sql(f"set role {role}; select public.software_stripe_order('reserve','{{}}')", "42501")
         db.sql(f"set role {role}; select * from software_order_private.stripe_attempts", "42501")
     print("PASS migration, verification, simulation compatibility and restricted RPC/table grants")
+
+    db.sql((SCHEMAS / "011_software_order_activity.sql").read_text())
+    verify_activity = SCHEMAS.parent / "tests/verify_011_software_order_activity.sql"
+    assert db.sql(verify_activity.read_text()).split("|") == ["t"] * 6
+    for role in ("anon", "authenticated"):
+        db.sql(f"set role {role}; select public.software_order_activity('all')", "42501")
+    assert activity(db, "live") == {"orders": [], "checkouts": []}
 
     attempt = dict(attempt_id=str(uuid4()), mode="test", lines=[command, second])
     stale = call(db, "reserve", attempt | {"attempt_id":str(uuid4())})
@@ -144,6 +183,7 @@ def exercise(db):
     details = admin(db,"get",order_id=live["order_id"])
     assert details["order_kind"]=="stripe_live" and details["amount_charged_minor"]==details["transaction_minor"]==5000
     print("PASS isolated SQL fixture accounting for live mode (no Stripe API operation)")
+    check_activity_filter(db, details["reference"], paid["reference"], migrated["reference"])
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 import type { ProductRow, ReleaseRow } from "../software/types";
-import type { SoftwareOrder, TestOrderProduct } from "../software/order-types";
+import type { OrderActivity, OrderFilter, SoftwareOrder, TestOrderProduct } from "../software/order-types";
 import type { SoftwareFileRow } from "../software/file-types";
 import type { MediaAsset } from "../media/types";
 import type { CreationListResult, CreationRecord, PreviewGrant } from "../creations/types";
@@ -58,6 +58,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      software_order_activity: {
+        Args: { p_filter: OrderFilter };
+        Returns: OrderActivity;
+      };
       software_stripe_order: {
         Args: { p_action: string; p_data: Record<string, unknown> };
         Returns: unknown;

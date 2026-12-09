@@ -1,6 +1,6 @@
 import "server-only";
 import type { SoftwareContext } from "./api";
-import { orderTotals, type SoftwareOrder, type TestOrderProduct, type UnfulfilledCheckout } from "./order-types";
+import { orderTotals, type OrderFilter, type SoftwareOrder, type TestOrderProduct } from "./order-types";
 import { checkoutEnvironment, checkoutRpc } from "./checkout-rpc";
 import { MediaError } from "../media/types";
 import { orderGrant, orderTokenKey, sendOrderMail } from "./order-mail";
@@ -8,7 +8,6 @@ import { uuid } from "./validation";
 
 type Result = {
   eligible: TestOrderProduct[];
-  list: SoftwareOrder[];
   get: SoftwareOrder | null;
   create: SoftwareOrder;
   resend: SoftwareOrder;
@@ -34,10 +33,12 @@ async function adminOrder<A extends keyof Result>(ctx: OrderContext, action: A, 
 }
 
 export function eligibleProducts(ctx: SoftwareContext) { return adminOrder(ctx, "eligible"); }
-export function listOrders(ctx: SoftwareContext) { return adminOrder(ctx, "list"); }
-export async function unfulfilledOrders(ctx: OrderContext) {
-  if (!process.env.SOFTWARE_STRIPE_BRIDGE_TOKEN) return [];
-  return await checkoutRpc(ctx.db, "unfulfilled", {}) as UnfulfilledCheckout[];
+export async function listOrders(ctx: OrderContext, filter: OrderFilter) {
+  const { data, error } = await ctx.db.rpc("software_order_activity", { p_filter: filter });
+  if (error || !data) {
+    throw new MediaError("Order activity is unavailable. Check the Admin database connection and software schema 011.", 503);
+  }
+  return data;
 }
 
 export async function getOrder(ctx: OrderContext, orderId: string) {

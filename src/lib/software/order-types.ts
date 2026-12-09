@@ -43,6 +43,13 @@ export type UnfulfilledCheckout = {
   currency: string;
 };
 
+export type OrderActivity = { orders: SoftwareOrder[]; checkouts: UnfulfilledCheckout[] };
+export type OrderFilter = "live" | "test" | "all";
+
+export function orderFilter(value: unknown): OrderFilter {
+  return value === "test" || value === "all" ? value : "live";
+}
+
 export function orderLabel(order: SoftwareOrder) {
   if (order.order_kind === "stripe_test") return "Test payment";
   if (order.order_kind === "stripe_live") return "Paid";

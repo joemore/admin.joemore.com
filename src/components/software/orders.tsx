@@ -5,43 +5,63 @@ import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/components/media/client";
-import { orderLabel, orderMoney, receiptTotal, type SoftwareOrder, type UnfulfilledCheckout } from "@/lib/software/order-types";
+import { orderMoney, receiptTotal, type OrderActivity, type OrderFilter, type SoftwareOrder } from "@/lib/software/order-types";
 import { BackToLibrary, errorText, Problem, save, useCatalogue } from "./shared";
 
 const deliveryLabels = {
   pending: "Pending", sending: "Sending", accepted: "Accepted by provider", failed: "Failed", unknown: "Acceptance unknown",
 };
 
-export function BackToOrders() {
-  return <Link href="/software/orders" className="software-back"><ArrowLeft size={14} />Orders</Link>;
+const activityLabels = { live: "Live", test: "Test activity", all: "All" } as const;
+
+function OrderBadge({ kind }: { kind: SoftwareOrder["order_kind"] }) {
+  if (kind === "stripe_live") return <Badge tone="success">Stripe live</Badge>;
+  if (kind === "stripe_test") return <Badge tone="warning">Stripe sandbox</Badge>;
+  return <Badge>Manual simulation</Badge>;
 }
 
-export function OrderList() {
-  const { data, error, refresh } = useCatalogue<{ orders: SoftwareOrder[]; checkouts: UnfulfilledCheckout[] }>("/api/software/orders");
+export function BackToOrders({ filter }: { filter?: OrderFilter }) {
+  return <Link href={filter ? `/software/orders?filter=${filter}` : "/software/orders"} className="software-back"><ArrowLeft size={14} />Orders</Link>;
+}
+
+export function OrderList({ filter }: { filter: OrderFilter }) {
   return <section className="software-page">
     <BackToLibrary />
     <div className="page-heading"><h1>Orders</h1>
       <Link href="/software/orders/new" className="button button-primary"><Plus size={16} />Create test order</Link>
     </div>
-    <Problem error={error} retry={refresh} />
-    <div className="panel">
-      {!data && !error && <p className="software-empty" role="status">Loading orders…</p>}
-      {data?.orders.length === 0 && <p className="software-empty">No fulfilled orders yet.</p>}
-      {data && data.orders.length > 0 && <ul className="order-list">{data.orders.map(order =>
-        <li key={order.id}><Link href={`/software/orders/${order.id}`}>
-          <div><strong>{order.reference} · {orderLabel(order)}</strong><span>{order.recipient}</span></div>
-          <div>{order.lines.map(line => line.title).join(", ")}<span>{formatDate(order.created_at)} · {order.revoked_at ? "Access revoked" : deliveryLabels[order.delivery_status]}</span></div>
-        </Link></li>)}</ul>}
-    </div>
-    {!!data?.checkouts?.length && <div className="panel"><h2>Unpaid checkouts</h2>
-      <ul className="order-list">{data.checkouts.map(item => <li key={item.reference}>
-        <strong>{item.reference}</strong> · {item.mode === "test" ? "Stripe sandbox" : "Stripe live"} · {item.status}
-        <span>{formatDate(item.created_at)} · {orderMoney(item.amount_total, item.currency)}</span>
-      </li>)}</ul></div>}
+    <nav aria-label="Order activity" className="order-filters">
+      {Object.entries(activityLabels).map(([value, label]) =>
+        <Link key={value} href={`/software/orders?filter=${value}`} scroll={false}
+          aria-current={value === filter ? "page" : undefined}>{label}</Link>)}
+    </nav>
+    <OrderResults key={filter} filter={filter} />
   </section>;
 }
 
-export function OrderDetails({ id }: { id: string }) {
+function OrderResults({ filter }: { filter: OrderFilter }) {
+  const { data, error, refresh } = useCatalogue<OrderActivity>(`/api/software/orders?filter=${filter}`);
+  return <>
+    <Problem error={error} retry={refresh} />
+    <div className="panel">
+      {!data && !error && <p className="software-empty" role="status">Loading orders…</p>}
+      {data?.orders.length === 0 && <p className="software-empty">{filter === "live" ? "No live orders yet." : "No fulfilled orders yet."}</p>}
+      {data && data.orders.length > 0 && <ul className="order-list">{data.orders.map(order =>
+        <li key={order.id}><Link href={`/software/orders/${order.id}?filter=${filter}`}>
+          <div><div className="software-line"><strong>{order.reference}</strong><OrderBadge kind={order.order_kind} /></div><span>{order.recipient}</span></div>
+          <div>{order.lines.map(line => line.title).join(", ")}<span>{formatDate(order.created_at)} · {order.revoked_at ? "Access revoked" : deliveryLabels[order.delivery_status]}</span></div>
+        </Link></li>)}</ul>}
+    </div>
+    {!!data?.checkouts.length && <div className="panel order-unpaid"><h2>Unpaid checkouts</h2>
+      <ul className="order-list">{data.checkouts.map(item => <li key={item.reference}>
+        <div className="software-line"><strong>{item.reference}</strong><OrderBadge kind={item.mode === "test" ? "stripe_test" : "stripe_live"} />
+          {item.status === "pending" ? "Pending" : "Expired"}</div>
+        <span>{formatDate(item.created_at)} · {orderMoney(item.amount_total, item.currency)}</span>
+      </li>)}</ul></div>}
+  </>;
+}
+
+export function OrderDetails({ id, filter }: { id: string; filter: OrderFilter }) {
   const endpoint = `/api/software/orders/${encodeURIComponent(id)}`;
   const { data, error, refresh } = useCatalogue<{ order: SoftwareOrder }>(endpoint);
   const [updated, setUpdated] = useState<SoftwareOrder | null>(null);
@@ -66,9 +86,9 @@ export function OrderDetails({ id }: { id: string }) {
     finally { setBusy(""); }
   }
   return <section className="software-page">
-    <BackToOrders />
+    <BackToOrders filter={filter} />
     <div className="page-heading"><h1>{order?.reference || "Order details"}</h1>
-      {order && <Badge tone={order.order_kind === "stripe_live" ? "success" : "warning"}>{orderLabel(order)}</Badge>}
+      {order && <OrderBadge kind={order.order_kind} />}
     </div>
     <Problem error={error} retry={refresh} />
     {!order && !error && <p role="status">Loading order…</p>}
