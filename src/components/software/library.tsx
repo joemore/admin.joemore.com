@@ -3,11 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
+import type { Registry } from "@/lib/software/release-guide/registry";
+import { ReleaseGuide } from "./release-guide/release-guide";
 import type { ProductListItem } from "@/lib/software/types";
 import { Badge } from "@/components/ui/badge";
 import { Cover, Problem, StorageSetup, errorText, productTypes, save, useCatalogue } from "./shared";
 
-export function SoftwareLibrary() {
+export function SoftwareLibrary({ registry }: { registry: Registry }) {
   const { data, error, refresh } = useCatalogue<{ products: ProductListItem[]; storage_setup?: string[] }>("/api/software/products");
   const [search, setSearch] = useState("");
   const [type, setType] = useState("");
@@ -76,5 +78,6 @@ export function SoftwareLibrary() {
       <button type="button" className="media-button" disabled={cleaning} onClick={cleanup}>{cleaning ? "Cleaning up…" : "Clean up expired uploads"}</button>
       <Problem error={cleanupError} />{notice && <p role="status">{notice}</p>}
     </details>
+    <ReleaseGuide registry={registry} products={data?.products} unavailable={!!error} />
   </section>;
 }
