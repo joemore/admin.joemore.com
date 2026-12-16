@@ -1,5 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { headers } from "next/headers";
+import { environmentFavicon } from "@/lib/favicon";
 import "./globals.css";
 
 const sans = localFont({
@@ -15,11 +17,20 @@ const mono = localFont({
   display: "swap",
 });
 
-export const metadata: Metadata = {
+const metadata: Metadata = {
   title: { default: "joemore.com · Admin", template: "%s · joemore.com Admin" },
   description: "The private administration workspace for joemore.com.",
   robots: { index: false, follow: false, nocache: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  const request = await headers();
+  const host = request.get("x-forwarded-host") ?? request.get("host") ?? "";
+  const url = environmentFavicon(host, process.env.NODE_ENV === "development");
+  // Leave production's file-based icon.svg to Next.js.
+  if (!url) return metadata;
+  return { ...metadata, icons: { icon: { url, type: "image/svg+xml", sizes: "any" } } };
+}
 
 export const viewport: Viewport = {
   themeColor: "#0d1018",
