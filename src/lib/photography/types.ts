@@ -20,6 +20,7 @@ export type PhotographyItem = PhotographyMetadata & {
   thumbnail_key: string; thumbnail_size: number; poster_key: string | null; poster_size: number | null;
   public_key: string | null; public_thumbnail_key: string | null; public_poster_key: string | null;
   status: "draft" | "published"; storage_status: "pending" | "uploading" | "ready" | "failed" | "publishing" | "unpublishing" | "cleanup";
+  trashed_at: string | null; deletion_state: DeletionState | Record<string, never>; publish_until: string | null;
   upload_state: Record<string, string>; upload_expires_at: string; error_message: string | null;
   published_at: string | null; uploaded_by: string; created_at: string; updated_at: string;
 };
@@ -28,7 +29,7 @@ export type PhotographyAlbum = { id: string; title: string; slug: string; descri
 export type PhotographyItemTag = { item_id: string; tag_id: string };
 export type PhotographyAlbumItem = { album_id: string; item_id: string; sort_position: number };
 /** Admin DTO: private storage keys and multipart IDs are never sent to the browser. */
-export type PhotographyView = Omit<PhotographyItem, "original_key" | "preview_key" | "thumbnail_key" | "poster_key" | "upload_state"> & {
+export type PhotographyView = Omit<PhotographyItem, "original_key" | "preview_key" | "thumbnail_key" | "poster_key" | "upload_state" | "trashed_at" | "deletion_state" | "publish_until"> & {
   preview_url: string | null; thumbnail_url: string | null; poster_url: string | null;
   public_url: string | null; tags: PhotographyTag[]; album_ids: string[];
 };
@@ -41,4 +42,21 @@ export type PhotographyImportRequest = {
 };
 export type PhotographyUploadRole = "original" | "preview" | "thumbnail" | "poster";
 export type PhotographyUploadPermission = { role: PhotographyUploadRole; mode: "single" | "multipart"; upload?: SignedUpload; partSize: number; partCount: number };
+export type CleanupRole = PhotographyUploadRole | "public_preview" | "public_thumbnail" | "public_poster";
+export type PendingFile = {
+  role: CleanupRole; key: string; timestamp: string;
+  code: "pending" | "unsafe" | "ownership" | "read" | "delete" | "exists";
+  acknowledgedBy?: string[];
+};
+export type DeletionState = { purging: boolean; leaseUntil: string | null; pending: PendingFile[] };
+export type CleanupTask = {
+  role: CleanupRole; scope: "public" | "private"; bucket: string; key: string | null; url: string | null;
+  reason: string; timestamp: string; blocked: boolean; acknowledged: boolean; waiting: boolean;
+};
+export type TrashItem = Pick<PhotographyItem, "id" | "original_filename" | "title" | "updated_at" | "media_type" | "width" | "height"> & {
+  trashed_at: string; thumbnail_url: string | null; purging: boolean; retry_at: string | null;
+  purge_after: string | null; tasks: CleanupTask[];
+};
+export type TrashResult = { status: "pending" | "trashed" | "restored" | "purged"; item: TrashItem | null; message: string };
+
 export type PhotographyUploadTicket = { id: string; files: PhotographyUploadPermission[] };

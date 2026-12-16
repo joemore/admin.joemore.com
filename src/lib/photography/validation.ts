@@ -35,7 +35,7 @@ export function validatePhotographyMetadata(input: unknown): Partial<Photography
       if (typeof value !== "boolean") throw new MediaError(`Invalid ${key.replaceAll("_", " ")}.`);
       patch[key] = value;
     } else if (key === "location_visibility") {
-      if (!["hidden", "approximate", "exact"].includes(String(value))) throw new MediaError("Choose hidden, approximate or exact location visibility.");
+      if (typeof value !== "string" || !["hidden", "approximate", "exact"].includes(value)) throw new MediaError("Choose hidden, approximate or exact location visibility.");
       patch[key] = value;
     } else if (key === "camera_settings") {
       if (!value || typeof value !== "object" || Array.isArray(value) || JSON.stringify(value).length > 8000) throw new MediaError("Camera settings must be an object of at most 8,000 characters.");
@@ -99,13 +99,49 @@ export function parsePhotographyQuery(url: URL) {
   const p = url.searchParams;
   const page = Number(p.get("page") || 1), pageSize = Number(p.get("pageSize") || 36);
   if (!Number.isInteger(page) || page < 1 || page > 100000 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 60) throw new MediaError("Invalid photography page.");
-  const type = p.get("type") || "all", status = p.get("status") || "all", sortValue = p.get("sort") || "newest", sort = sortValue === "date_taken" ? "taken" : sortValue;
+  const type = p.get("type") || "all", status = p.get("status") || "all", sortValue = p.get("sort") || "taken", sort = sortValue === "date_taken" ? "taken" : sortValue;
   if (!["all", "photo", "video"].includes(type) || !["all", "draft", "published"].includes(status) || !["newest", "oldest", "title", "taken", "taken_oldest"].includes(sort)) throw new MediaError("Invalid library filter.");
+  const attention = p.get("attention") || "";
+  if (!["", "capture", "gps", "alt", "description", "camera", "lens"].includes(attention)) throw new MediaError("Invalid Needs attention filter.");
   const q = (p.get("q") || p.get("search") || "").trim();
   const camera = (p.get("camera") || "").trim();
   if (q.length > 120 || camera.length > 160) throw new MediaError("Filter text is too long.");
   const year = p.get("year") || "";
   if (year && (!/^\d{4}$/.test(year) || Number(year) < 1)) throw new MediaError("Invalid capture year.");
-  return { page, pageSize, type, status, sort, q, camera, year, tag: p.get("tag") ? assertAssetId(p.get("tag")!) : "", album: p.get("album") ? assertAssetId(p.get("album")!) : "" };
+  return { page, pageSize, type, status, sort, q, camera, year, attention, tag: p.get("tag") ? assertAssetId(p.get("tag")!) : "", album: p.get("album") ? assertAssetId(p.get("album")!) : "" };
 }
 export type PhotographyQuery = ReturnType<typeof parsePhotographyQuery>;
+
+const bulkFields = new Set(["location_name", "region", "country", "camera_make", "camera_model", "lens_model", "featured", "location_visibility"]);
+
+export function validateBulkEdit(body: Record<string, unknown>) {
+  const ids = validateIds(body.ids);
+  if (!ids.length) throw new MediaError("Select photographs before applying a bulk edit.");
+  if (Object.keys(body).some((key) => !["ids", "expected_versions", "metadata", "tag_ids", "album_ids", "overwrite"].includes(key))) {
+    throw new MediaError("Only the selected bulk fields and memberships can be changed.");
+  }
+  const versions = body.expected_versions;
+  if (!versions || typeof versions !== "object" || Array.isArray(versions) || Object.keys(versions).length !== ids.length) {
+    throw new MediaError("Refresh the selection to include a version for each item.");
+  }
+  const expectedVersions: Record<string, string> = {};
+  for (const id of ids) {
+    const version = (versions as Record<string, unknown>)[id];
+    if (typeof version !== "string" || !/^\d{4}-\d\d-\d\dT/.test(version) || !Number.isFinite(Date.parse(version))) {
+      throw new MediaError("Refresh the selection before applying bulk changes.");
+    }
+    expectedVersions[id] = version;
+  }
+  if ("overwrite" in body && typeof body.overwrite !== "boolean") throw new MediaError("Invalid overwrite option.");
+  const metadata = validatePhotographyMetadata(body.metadata === undefined ? {} : body.metadata);
+  if (Object.entries(metadata).some(([key, value]) => !bulkFields.has(key) || value === null)) {
+    throw new MediaError("Choose a supported bulk field and provide a non-blank value.");
+  }
+  const tagIds = "tag_ids" in body ? validateIds(body.tag_ids, 200) : undefined;
+  const albumIds = "album_ids" in body ? validateIds(body.album_ids) : undefined;
+  if (!Object.keys(metadata).length && !tagIds?.length && !albumIds?.length) throw new MediaError("Choose a change to apply.");
+  return {
+    ids, metadata, expectedVersions, overwrite: body.overwrite === true, assignmentMode: "add" as const,
+    tagIds: tagIds?.length ? tagIds : undefined, albumIds: albumIds?.length ? albumIds : undefined,
+  };
+}

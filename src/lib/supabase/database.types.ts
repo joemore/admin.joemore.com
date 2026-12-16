@@ -111,7 +111,20 @@ export type Database = {
         Args: { p_creation_id: string };
         Returns: PreviewGrant;
       };
-      photography_edit_items: { Args: { p_ids: string[]; p_metadata?: Record<string, unknown>; p_tag_ids?: string[] | null; p_album_ids?: string[] | null; p_expected_updated_at?: string | null; p_gps_reviewed?: boolean; p_assignment_mode?: string }; Returns: PhotographyItem[] };
+      photography_edit_items: {
+        Args: {
+          p_ids: string[];
+          p_metadata?: Record<string, unknown>;
+          p_tag_ids?: string[] | null;
+          p_album_ids?: string[] | null;
+          p_expected_updated_at?: string | null;
+          p_gps_reviewed?: boolean;
+          p_assignment_mode?: "replace" | "add";
+          p_expected_versions?: Record<string, string> | null;
+          p_overwrite?: boolean;
+        };
+        Returns: PhotographyItem[];
+      };
       photography_order_album: { Args: { p_album_id: string; p_item_ids: string[] }; Returns: undefined };
       photography_list: { Args: { p_filters: Record<string, unknown> }; Returns: { items: PhotographyItem[]; count: number } };
     };

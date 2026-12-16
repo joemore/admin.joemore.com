@@ -1,9 +1,12 @@
-import { expectedUpdatedAt, photographyBody, photographyJson, photographyRoute, photographyView } from "@/lib/photography/http";
+import { trashMutation, expectedUpdatedAt, photographyBody, photographyJson, photographyRoute, photographyView } from "@/lib/photography/http";
 import { assertAssetId } from "@/lib/media/http-policy";
 import { MediaError } from "@/lib/media/types";
 import { validateIds, validatePhotographyMetadata } from "@/lib/photography/validation";
 export const runtime = "nodejs";
 type Params = { params: Promise<{ id: string }> };
+export async function DELETE(request: Request, { params }: Params) {
+  return trashMutation(request, params, "trash");
+}
 export async function GET(request: Request, { params }: Params) {
   return photographyRoute(request, async (context) => {
     const row = await context.store.get(assertAssetId((await params).id));

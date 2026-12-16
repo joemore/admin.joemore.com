@@ -9,7 +9,7 @@ import { stripWebpMetadata } from "./webp";
 export const PHOTOGRAPHY_PUBLIC_CACHE = "public, max-age=0, s-maxage=0, must-revalidate";
 export type PhotographyR2 = R2Operations & {
   previewUrl(key: string): Promise<string>;
-  publishFrom(sourceBucket: string, sourceKey: string, key: string, itemId: string, mime: string, size: number): Promise<void>;
+  publishFrom(sourceBucket: string, sourceKey: string, key: string, itemId: string, mime: string, size: number, signal: AbortSignal): Promise<void>;
 };
 export type PhotographyStorage = { config: MediaConfig; privateBucket: string; privateR2: PhotographyR2; publicR2: PhotographyR2 };
 
@@ -31,19 +31,21 @@ function adapter(config: MediaConfig, cacheControl: string): PhotographyR2 {
     async previewUrl(key) {
       return getSignedUrl(client, new GetObjectCommand({ Bucket: config.bucket, Key: key, ResponseCacheControl: "private, no-store" }), { expiresIn: 600 });
     },
-    async publishFrom(sourceBucket, sourceKey, key, itemId, mime, size) {
+    async publishFrom(sourceBucket, sourceKey, key, itemId, mime, size, signal) {
       const input = { Bucket: config.bucket, Key: key, ContentType: mime, ContentDisposition: "inline", CacheControl: cacheControl, Metadata: { "asset-id": itemId } };
       if (mime === "image/webp") {
         if (size > 24 * 1024 ** 2) throw new MediaError("The display image is too large.");
-        const result = await client.send(new GetObjectCommand({ Bucket: sourceBucket, Key: sourceKey }));
+        const result = await client.send(new GetObjectCommand({ Bucket: sourceBucket, Key: sourceKey }), { abortSignal: signal });
         if (!result.Body || result.ContentLength !== size) throw new MediaError("The private derivative changed. Retry the import.", 409);
         const bytes = stripWebpMetadata(await result.Body.transformToByteArray());
-        await client.send(new PutObjectCommand({ ...input, Body: bytes, ContentLength: bytes.length, IfNoneMatch: "*" }));
+        signal.throwIfAborted();
+        await client.send(new PutObjectCommand({ ...input, Body: bytes, ContentLength: bytes.length, IfNoneMatch: "*" }), { abortSignal: signal });
       } else {
         // Versioned random destinations are generated only by the publication service.
         const occupied = await this.head(key);
         if (occupied) throw new MediaError("Publication destination is already occupied. Retry.", 409);
-        await client.send(new CopyObjectCommand({ ...input, CopySource: `${sourceBucket}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`, MetadataDirective: "REPLACE" }));
+        signal.throwIfAborted();
+        await client.send(new CopyObjectCommand({ ...input, CopySource: `${sourceBucket}/${sourceKey.split("/").map(encodeURIComponent).join("/")}`, MetadataDirective: "REPLACE" }), { abortSignal: signal });
       }
     },
   };

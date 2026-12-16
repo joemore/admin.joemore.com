@@ -9,13 +9,14 @@ import { formatBytes, MediaRequestError, mediaRequest, uploadBytes } from "@/com
 import { PHOTO_INPUT_ACCEPT, photographyFileKind, preparePhotography, uploadFilename, type PreparedPhotography } from "@/lib/photography/browser";
 import { cameraSummary } from "@/lib/photography/metadata";
 import type { PhotographyImportRequest, PhotographyUploadRole, PhotographyUploadTicket, PhotographyView } from "@/lib/photography/types";
+import { usePhotographyTrash } from "./trash";
 import { PhotographyEditor } from "./editor";
 import { PhotographyNav } from "./library";
 
 type ImportRow = {
   id: string; file: File; kind: "photo" | "video"; webVideo?: File; useOriginalVideo: boolean;
   state: "queued" | "preparing" | "uploading" | "verifying" | "ready" | "failed";
-  progress: number; error?: string; preview?: string; ticketId?: string;
+  progress: number; error?: string; preview?: string; thumbnail?: string; ticketId?: string;
   completionPending?: boolean; prepared?: PreparedPhotography; item?: PhotographyView;
 };
 
@@ -23,6 +24,7 @@ const failureMessage = (error: unknown) => error instanceof Error ? error.messag
 const post = <T,>(path: string, body?: unknown, signal?: AbortSignal) => mediaRequest<T>(path, { method: "POST", body: JSON.stringify(body || {}), signal });
 
 export function PhotographyImporter() {
+  const { trashedIds } = usePhotographyTrash();
   const [rows, setRows] = useState<ImportRow[]>([]);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -39,6 +41,11 @@ export function PhotographyImporter() {
     if (mounted.current) setRows(rowsRef.current);
   };
 
+  function releaseImages(row: ImportRow) {
+    for (const url of [row.thumbnail, row.preview]) {
+      if (url) { URL.revokeObjectURL(url); urls.current.delete(url); }
+    }
+  }
   useEffect(() => {
     mounted.current = true;
     const objectUrls = urls.current;
@@ -105,8 +112,10 @@ export function PhotographyImporter() {
       const previewBlob = prepared.files.poster || prepared.files.preview;
       const preview = URL.createObjectURL(previewBlob);
       urls.current.add(preview);
-      if (row.preview) { URL.revokeObjectURL(row.preview); urls.current.delete(row.preview); }
-      update(row.id, { prepared, preview });
+      releaseImages(row);
+      const thumbnail = URL.createObjectURL(prepared.files.thumbnail);
+      urls.current.add(thumbnail);
+      update(row.id, { prepared, preview, thumbnail });
       const fileDescription = (role: PhotographyUploadRole) => {
         const blob = prepared.files[role];
         if (!blob) throw new Error("A required upload file is missing.");
@@ -176,14 +185,24 @@ export function PhotographyImporter() {
           // entry leaves the saved draft intact in the photography library.
         }
       }
-      if (row.preview) { URL.revokeObjectURL(row.preview); urls.current.delete(row.preview); }
+      releaseImages(row);
       rowsRef.current = rowsRef.current.filter((candidate) => candidate.id !== row.id);
       setRows(rowsRef.current);
       if (selected === row.id) setSelected(rowsRef.current[0]?.id);
     } catch (cause) { setError(failureMessage(cause)); }
   }
 
-  const current = rows.find((row) => row.id === selected);
+  useEffect(() => {
+    // A verified trash entry is no longer editable in this import queue.
+    const removed = rowsRef.current.filter((row) => row.item && trashedIds.has(row.item.id));
+    if (!removed.length) return;
+    for (const row of removed) {
+      releaseImages(row);
+    }
+    rowsRef.current = rowsRef.current.filter((row) => !removed.includes(row));
+    setRows(rowsRef.current);
+  }, [trashedIds]);
+  const current = rows.find((row) => row.id === selected) ?? rows[0];
   const completed = rows.flatMap((row) => row.item ? [row.item] : []);
   const pendingCount = rows.filter((row) => row.state === "queued" || row.state === "failed").length;
   return <div className="photo-workspace photo-importer">
@@ -202,8 +221,8 @@ export function PhotographyImporter() {
         {completed.length > 0 && <button className="media-button" type="button" onClick={() => setEditorId(completed[0].id)}>Edit imported items</button>}
       </div>
       <div className="photo-import-queue">
-        {rows.map((row) => <div key={row.id} className={`photo-import-row ${selected === row.id ? "selected" : ""}`}>
-          <button type="button" className="photo-import-preview" onClick={() => setSelected(row.id)} aria-label={`Preview ${row.file.name}`} aria-pressed={selected === row.id}>{row.preview ? <img src={row.preview} alt="" loading="lazy" decoding="async" /> : row.kind === "video" ? <Film size={24} /> : <ImagePlus size={24} />}</button>
+        {rows.map((row) => <div key={row.id} className={`photo-import-row ${current?.id === row.id ? "selected" : ""}`}>
+          <button type="button" className="photo-import-preview" onClick={() => setSelected(row.id)} aria-label={`Preview ${row.file.name}`} aria-pressed={current?.id === row.id}>{row.thumbnail ? <img src={row.thumbnail} alt="" loading="lazy" decoding="async" /> : row.kind === "video" ? <Film size={24} /> : <ImagePlus size={24} />}</button>
           <div className="photo-import-info"><strong>{row.file.name}</strong><span className="photo-muted">{formatBytes(row.file.size)} · {row.kind === "photo" ? "Photograph" : "Video"}</span>
             {row.kind === "video" && !row.item && <div className="photo-import-video-options">
               <label>Web-ready video <input type="file" accept="video/mp4,video/webm" disabled={busy} onChange={(event) => update(row.id, { webVideo: event.target.files?.[0], prepared: undefined, useOriginalVideo: false })} /></label>
@@ -219,6 +238,6 @@ export function PhotographyImporter() {
       </div>
       {current?.preview && <div className="photo-import-selected"><div className="photo-import-large-preview"><img src={current.preview} alt={current.prepared?.metadata.alt_text || current.file.name} /></div><h3>{current.prepared?.metadata.title || current.file.name}</h3><p className="photo-muted">{cameraSummary(current.prepared?.metadata || {}) || "No camera metadata found. You can add it in the editor after import."}</p></div>}
     </>}
-    {editorId && completed.length > 0 && <PhotographyEditor items={completed} initialId={editorId} onClose={() => setEditorId(undefined)} onSaved={(item) => { const row = rowsRef.current.find((candidate) => candidate.item?.id === item.id); if (row) update(row.id, { item }); }} />}
+    {editorId && <PhotographyEditor items={completed} initialId={editorId} onClose={() => setEditorId(undefined)} onSaved={(item) => { const row = rowsRef.current.find((candidate) => candidate.item?.id === item.id); if (row) update(row.id, { item }); }} />}
   </div>;
 }

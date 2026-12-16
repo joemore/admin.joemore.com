@@ -5,6 +5,8 @@ const base = process.env.PHOTOGRAPHY_SMOKE_BASE_URL || "http://127.0.0.1:3000";
 const id = "d48f40a3-3fb1-4a21-a977-707fe04dc29c";
 const cases = [
   ["GET", ""], ["GET", "/catalog"], ["GET", `/${id}`], ["PATCH", `/${id}`],
+  ["GET", "/trash"], ["DELETE", `/${id}`], ["POST", `/${id}/restore`], ["POST", `/${id}/purge`],
+  ["POST", `/${id}/retry`], ["POST", `/${id}/verify`],
   ["POST", "/uploads"], ["POST", `/uploads/${id}/parts`], ["POST", `/uploads/${id}/complete`], ["POST", `/uploads/${id}/abort`],
   ["POST", `/${id}/publish`], ["GET", `/${id}/download`], ["POST", "/cleanup"], ["POST", "/bulk"],
   ["POST", "/tags"], ["PATCH", `/tags/${id}`], ["GET", "/albums"], ["POST", "/albums"], ["PATCH", `/albums/${id}`], ["DELETE", `/albums/${id}`], ["GET", `/albums/${id}/items`], ["PUT", `/albums/${id}/items`],

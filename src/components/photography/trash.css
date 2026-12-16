@@ -1,0 +1,29 @@
+.photo-trash-actions { margin-left: auto; padding-bottom: 10px; color: var(--warning); font-size: 11px; }
+.media-button.photo-trash-pending { background: var(--warning-dim); color: var(--warning); }
+.media-dialog.photo-trash { width: min(730px,calc(100vw - 28px)); overscroll-behavior: contain; }
+.media-dialog.photo-trash-confirm { width: min(520px,calc(100vw - 28px)); }
+.photo-trash-body, .photo-trash-entry, .photo-trash-file { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.photo-trash-body { padding: 22px 26px; color: var(--muted); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.photo-trash-body strong, .photo-trash-body h3 { color: var(--foreground); font-weight: 550; }
+.photo-trash-body h3 { font-size: 14px; }
+.photo-trash-body .photo-error { font-size: inherit; }
+.photo-trash-confirm .photo-trash-body > .photo-actions { justify-content: flex-end; }
+.photo-trash-warning { background: var(--warning-dim); color: var(--warning); padding: 12px 14px; border-radius: 6px; }
+.photo-trash-identity { display: flex; align-items: center; gap: 16px; }
+.photo-trash-identity .photo-thumbnail { width: min(33%,115px); border-radius: 6px; flex-shrink: 0; }
+.photo-trash-identity .photo-thumbnail img { object-fit: contain; }
+.photo-trash-identity bdi, .photo-trash code { font-family: var(--font-mono); user-select: all; }
+.photo-trash-entry { padding-block: 18px 6px; border-top: 1px solid var(--border-strong); }
+.photo-trash-file { padding: 15px; background: var(--surface-input); border: 1px solid var(--border); border-radius: 7px; }
+.photo-trash-location { display: grid; gap: 5px; margin: 0; }
+.photo-trash-location dt { font-size: 11px; }
+.photo-trash-location dd { display: flex; align-items: center; gap: 12px; margin: 0; color: var(--foreground); }
+.photo-trash-location code { flex: 1; font-size: 11px; }
+.photo-trash-location button { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .photo-trash-actions { margin-left: 0; flex-basis: 100%; }
+  .photo-trash .media-button, .photo-trash-actions .media-button { min-height: 40px; }
+  .photo-trash-body { padding: 16px; }
+  .photo-trash-location dd { flex-wrap: wrap; gap: 5px; }
+  .photo-trash-location code { flex-basis: 100%; }
+}

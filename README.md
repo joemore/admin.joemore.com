@@ -25,6 +25,7 @@ Without Supabase environment variables, the login page explains the configuratio
 | `yarn test` | Run the lightweight Node test suite through `tsx` |
 | `yarn test:smoke` | Check anonymous redirects and private headers against a running local app |
 | `yarn test:media-smoke` | Check anonymous denial across every Media API endpoint |
+| `yarn test:photography-smoke` | Check anonymous denial across Photography, Trash and recovery endpoints |
 | `yarn build` | Produce the full server-rendered production application |
 | `yarn start` | Serve the production build on port 3000 |
 
@@ -186,9 +187,9 @@ The workflow builds for the GitHub-hosted runner's default Linux architecture. I
 
 Outstanding owner tasks are to configure the repository secrets and `prod` branch, confirm the publishable key and backend connection, install the reviewed SQL manually, create and bootstrap the personal administrator, and complete live authentication/database checks. No server configuration or live database changes are included.
 
-## Photography Manager · v0.0.3
+## Photography Manager
 
-Photography is available at `/photography`, with private draft imports, EXIF editing, reusable tags, albums, bulk edits and explicit CDN publication. See [Photography setup](docs/photography-setup.md) for schema 004, private R2 bucket/CORS configuration, first import, original-download rules and the future public-read contract. No public gallery is included.
+Photography is available at `/photography`, with private imports, date sorting, metadata review, albums, explicit publication and single-item Trash. Read [Photography setup](docs/photography-setup.md) for the 004 → 016 upgrade, offline tests, private bucket configuration and manual R2 recovery. Apply 016 only in a separately approved rollout. No public gallery is included.
 
 ## Software Downloads
 
